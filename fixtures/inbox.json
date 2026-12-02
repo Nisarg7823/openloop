@@ -1,0 +1,160 @@
+{
+  "_scenario": {
+    "t-recruiter": "fresh recruiter outreach, 1.2d old, unanswered -> reply owed by me",
+    "t-vectorly": "their ack 11d ago, my reply 9d ago, silence since -> first nudge",
+    "t-northbeam": "take-home, 2.4d old, states a deadline ~1.5d out -> escalate, do not auto-reply",
+    "t-kestrel": "interview invite asking for availability, 3.6d old -> reply owed by me",
+    "t-paloma": "rejection, 4.1d old -> stage closes, no outbound",
+    "t-heliostat": "offer, 1.8d old -> escalate to human, never auto-reply to an offer",
+    "t-driftwood": "their mail 46d ago, my nudges at 39d and 34d, silence since -> mark ghosted, stop",
+    "t-recruiter2": "asks notice period / expected comp / relocation, 5.2d old -> reply owed by me",
+    "t-alerts": "automated job digest from noreply.linkedin.com -> dropped, irrelevant"
+  },
+  "messages": [
+    {
+      "id": "m-recruiter-1",
+      "thread_id": "t-recruiter",
+      "sender": "morgan.reyes@sablefin.com",
+      "sender_name": "Morgan Reyes",
+      "recipients": ["alex.harper@example.com"],
+      "subject": "Backend Engineer opportunity at Sablefin",
+      "body": "Hi Alex,\n\nI came across your profile and your work on distributed systems caught my eye. We're growing the platform team at Sablefin and are looking for a Backend Engineer to help us scale our event pipeline. Would you be open to a quick call this week to talk through the role?\n\nHappy to share the full job description if you're interested.\n\nBest,\nMorgan Reyes\nTalent, Sablefin",
+      "days_ago": 1.2,
+      "is_outbound": false,
+      "labels": ["INBOX"]
+    },
+    {
+      "id": "m-vectorly-1",
+      "thread_id": "t-vectorly",
+      "sender": "dana.osei@vectorly.io",
+      "sender_name": "Dana Osei",
+      "recipients": ["alex.harper@example.com"],
+      "subject": "Thanks for applying - Vectorly",
+      "body": "Hi Alex,\n\nThanks for applying to the Senior Backend Engineer role at Vectorly. We've received your application and our team is currently reviewing it. We'll be in touch within the next couple of weeks with next steps.\n\nIn the meantime, feel free to reach out if you have any questions.\n\nBest regards,\nDana Osei\nPeople Team, Vectorly",
+      "days_ago": 11.0,
+      "is_outbound": false,
+      "labels": ["INBOX"]
+    },
+    {
+      "id": "m-vectorly-2",
+      "thread_id": "t-vectorly",
+      "sender": "alex.harper@example.com",
+      "sender_name": "Alex Harper",
+      "recipients": ["dana.osei@vectorly.io"],
+      "subject": "Re: Thanks for applying - Vectorly",
+      "body": "Hi Dana,\n\nThanks for the update - sounds great, looking forward to hearing about next steps whenever you have them.\n\nBest,\nAlex",
+      "days_ago": 9.0,
+      "is_outbound": true,
+      "labels": ["SENT"]
+    },
+    {
+      "id": "m-northbeam-1",
+      "thread_id": "t-northbeam",
+      "sender": "hiring@northbeamlabs.com",
+      "sender_name": "Northbeam Labs Engineering",
+      "recipients": ["alex.harper@example.com"],
+      "subject": "Take-home assessment for Platform Engineer",
+      "body": "Hi Alex,\n\nThanks for your interest in the Platform Engineer role. As the next step, we'd like you to complete a short take-home assessment: build a small rate limiter and write a few tests for it. The repo link and instructions are attached.\n\nPlease submit your solution by {deadline} - that gives you a bit under two days. Let us know if anything is unclear.\n\nThanks,\nNorthbeam Labs Engineering",
+      "days_ago": 2.4,
+      "is_outbound": false,
+      "labels": ["INBOX"],
+      "deadline_hours_from_now": 36
+    },
+    {
+      "id": "m-kestrel-1",
+      "thread_id": "t-kestrel",
+      "sender": "priya.chandra@kestrelsystems.com",
+      "sender_name": "Priya Chandra",
+      "recipients": ["alex.harper@example.com"],
+      "subject": "Interview invite - Kestrel Systems",
+      "body": "Hi Alex,\n\nWe loved your background and would like to move forward with a first-round interview for the Infrastructure Engineer role. It would be a 45-minute call with two of our engineers.\n\nCould you share a few times that work for you over the next week?\n\nBest,\nPriya Chandra\nRecruiting, Kestrel Systems",
+      "days_ago": 3.6,
+      "is_outbound": false,
+      "labels": ["INBOX"]
+    },
+    {
+      "id": "m-paloma-1",
+      "thread_id": "t-paloma",
+      "sender": "careers@palomagrid.com",
+      "sender_name": "Paloma Grid Careers",
+      "recipients": ["alex.harper@example.com"],
+      "subject": "Update on your application - Paloma Grid",
+      "body": "Hi Alex,\n\nThank you for taking the time to apply and interview for the Site Reliability Engineer role at Paloma Grid. After careful consideration, we've decided to move forward with other candidates whose experience more closely matches what we need right now.\n\nWe really enjoyed speaking with you and wish you the best in your search.\n\nWarm regards,\nPaloma Grid Careers Team",
+      "days_ago": 4.1,
+      "is_outbound": false,
+      "labels": ["INBOX"]
+    },
+    {
+      "id": "m-heliostat-1",
+      "thread_id": "t-heliostat",
+      "sender": "offers@heliostat.io",
+      "sender_name": "Sam Whitfield",
+      "recipients": ["alex.harper@example.com"],
+      "subject": "Offer - Senior Software Engineer at Heliostat",
+      "body": "Hi Alex,\n\nIt's my pleasure to let you know that we'd like to extend you an offer for the Senior Software Engineer position at Heliostat! The formal offer letter with compensation details is attached.\n\nLet me know if you have any questions, and congratulations again.\n\nBest,\nSam Whitfield\nPeople Ops, Heliostat",
+      "days_ago": 1.8,
+      "is_outbound": false,
+      "labels": ["INBOX"]
+    },
+    {
+      "id": "m-driftwood-1",
+      "thread_id": "t-driftwood",
+      "sender": "talent@driftwoodanalytics.com",
+      "sender_name": "Driftwood Analytics Talent",
+      "recipients": ["alex.harper@example.com"],
+      "subject": "Thanks for applying - Data Platform Engineer",
+      "body": "Hi Alex,\n\nThanks for applying to the Data Platform Engineer role at Driftwood Analytics. We're currently reviewing applications and will follow up once we've made progress on our end.\n\nBest,\nDriftwood Analytics Talent",
+      "days_ago": 46.0,
+      "is_outbound": false,
+      "labels": ["INBOX"]
+    },
+    {
+      "id": "m-driftwood-2",
+      "thread_id": "t-driftwood",
+      "sender": "alex.harper@example.com",
+      "sender_name": "Alex Harper",
+      "recipients": ["talent@driftwoodanalytics.com"],
+      "subject": "Re: Thanks for applying - Data Platform Engineer",
+      "body": "Hi there,\n\nJust wanted to check in on the status of my application for the Data Platform Engineer role - happy to share any additional information that would help.\n\nBest,\nAlex",
+      "days_ago": 39.0,
+      "is_outbound": true,
+      "labels": ["SENT"]
+    },
+    {
+      "id": "m-driftwood-3",
+      "thread_id": "t-driftwood",
+      "sender": "alex.harper@example.com",
+      "sender_name": "Alex Harper",
+      "recipients": ["talent@driftwoodanalytics.com"],
+      "subject": "Re: Thanks for applying - Data Platform Engineer",
+      "body": "Hi again,\n\nFollowing up once more on my application for the Data Platform Engineer role, in case my last note got buried. Would appreciate any update when you have one.\n\nBest,\nAlex",
+      "days_ago": 34.0,
+      "is_outbound": true,
+      "labels": ["SENT"]
+    },
+    {
+      "id": "m-recruiter2-1",
+      "thread_id": "t-recruiter2",
+      "sender": "priya.nair@tessellate.io",
+      "sender_name": "Priya Nair",
+      "recipients": ["alex.harper@example.com"],
+      "subject": "A couple of quick questions - Tessellate",
+      "body": "Hi Alex,\n\nBefore we schedule the next round, could you share your current notice period, your expected compensation range, and whether you'd be open to relocating for this role?\n\nOnce I have those I can get things moving on our end.\n\nThanks,\nPriya Nair\nTalent, Tessellate",
+      "days_ago": 5.2,
+      "is_outbound": false,
+      "labels": ["INBOX"]
+    },
+    {
+      "id": "m-alerts-1",
+      "thread_id": "t-alerts",
+      "sender": "jobs-noreply@noreply.linkedin.com",
+      "sender_name": "LinkedIn Job Alerts",
+      "recipients": ["alex.harper@example.com"],
+      "subject": "12 new jobs matching \"Software Engineer\"",
+      "body": "Here are new jobs that match your search:\n\n1. Software Engineer at Example Co\n2. Backend Developer at Another Co\n3. Platform Engineer at Yet Another Co\n\n...and 9 more. See all jobs on LinkedIn.\n\nYou are receiving this email because you have job alerts turned on.",
+      "days_ago": 0.5,
+      "is_outbound": false,
+      "labels": ["INBOX", "CATEGORY_PROMOTIONS"]
+    }
+  ]
+}
