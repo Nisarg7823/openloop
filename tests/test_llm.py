@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from openloop.domain.enums import Category
-from openloop.domain.models import Application, EmailMessage
+from openloop.domain.models import Application, DraftBody, EmailMessage
 from openloop.providers.llm.base import LLMClient
 from openloop.providers.llm.stub import StubLLM
 
@@ -227,3 +227,88 @@ def test_compose_reply_uses_three_part_structure_and_no_markdown() -> None:
     assert "#" not in draft.body and "**" not in draft.body and "- " not in draft.body
     assert draft.subject.startswith("Re:")
     assert "Alex Harper" in draft.body
+
+
+# ------------------------------------------------- LangChainLLM structured-output recovery
+
+
+def test_truncate_oversized_strings_shrinks_a_field_past_its_max_length() -> None:
+    from openloop.providers.llm.langchain_client import _truncate_oversized_strings
+
+    max_length = DraftBody.model_fields["rationale"].metadata[0].max_length
+    args = {"subject": "s", "body": "b", "rationale": "x" * (max_length + 50)}
+    fixed = _truncate_oversized_strings(DraftBody, args)
+    assert len(fixed["rationale"]) <= max_length
+    assert fixed["subject"] == "s"
+    assert fixed["body"] == "b"
+
+
+def test_truncate_oversized_strings_leaves_short_fields_untouched() -> None:
+    from openloop.providers.llm.langchain_client import _truncate_oversized_strings
+
+    args = {"subject": "s", "body": "b", "rationale": "short"}
+    assert _truncate_oversized_strings(DraftBody, args) == args
+
+
+def test_parse_structured_returns_parsed_when_present() -> None:
+    from openloop.providers.llm.langchain_client import _parse_structured
+
+    parsed = DraftBody(subject="s", body="b", rationale="r")
+    raw_result = {"parsed": parsed, "raw": None, "parsing_error": None}
+    assert _parse_structured(DraftBody, raw_result) is parsed
+
+
+def test_parse_structured_recovers_from_a_pure_length_overflow() -> None:
+    from langchain_core.messages import AIMessage
+
+    from openloop.providers.llm.langchain_client import _parse_structured
+
+    max_length = DraftBody.model_fields["rationale"].metadata[0].max_length
+    tool_call = {
+        "name": "DraftBody",
+        "args": {"subject": "s", "body": "b", "rationale": "x" * (max_length + 50)},
+        "id": "1",
+        "type": "tool_call",
+    }
+    raw_result = {
+        "parsed": None,
+        "raw": AIMessage(content="", tool_calls=[tool_call]),
+        "parsing_error": "irrelevant to this recovery path",
+    }
+    result = _parse_structured(DraftBody, raw_result)
+    assert result is not None
+    assert len(result.rationale) <= max_length
+    assert result.subject == "s"
+
+
+def test_parse_structured_returns_none_when_there_is_no_tool_call() -> None:
+    from langchain_core.messages import AIMessage
+
+    from openloop.providers.llm.langchain_client import _parse_structured
+
+    raw_result = {
+        "parsed": None,
+        "raw": AIMessage(content="I can't help with that.", tool_calls=[]),
+        "parsing_error": "refused",
+    }
+    assert _parse_structured(DraftBody, raw_result) is None
+
+
+def test_parse_structured_returns_none_when_truncation_still_does_not_validate() -> None:
+    from langchain_core.messages import AIMessage
+
+    from openloop.providers.llm.langchain_client import _parse_structured
+
+    # A required field is missing entirely - no amount of string-truncation recovers this.
+    tool_call = {
+        "name": "DraftBody",
+        "args": {"rationale": "short"},
+        "id": "1",
+        "type": "tool_call",
+    }
+    raw_result = {
+        "parsed": None,
+        "raw": AIMessage(content="", tool_calls=[tool_call]),
+        "parsing_error": "irrelevant to this recovery path",
+    }
+    assert _parse_structured(DraftBody, raw_result) is None

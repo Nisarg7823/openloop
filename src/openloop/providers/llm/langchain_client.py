@@ -8,7 +8,9 @@ it to ``None``.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypeVar
+
+from pydantic import BaseModel, ValidationError
 
 from openloop.config import LLMSettings
 from openloop.domain.enums import Category, Urgency
@@ -20,6 +22,46 @@ from openloop.providers.llm.prompts import (
     TRIAGE_SYSTEM,
     TRIAGE_USER,
 )
+
+_ModelT = TypeVar("_ModelT", bound=BaseModel)
+
+
+def _truncate_oversized_strings(model_cls: type[_ModelT], args: dict[str, Any]) -> dict[str, Any]:
+    """Shrink any string argument past its field's ``max_length``. A real model can
+    write a field like ``rationale`` a little longer than our cap without the actual
+    content being wrong - truncating it recovers the response instead of losing it
+    (and the draft it belongs to) to a validation error over a cosmetic field.
+    """
+    fixed = dict(args)
+    for name, field in model_cls.model_fields.items():
+        value = fixed.get(name)
+        if not isinstance(value, str):
+            continue
+        max_length = next((m.max_length for m in field.metadata if hasattr(m, "max_length")), None)
+        if max_length is not None and len(value) > max_length:
+            fixed[name] = value[: max_length - 1].rstrip() + "…"
+    return fixed
+
+
+def _parse_structured(model_cls: type[_ModelT], raw_result: dict[str, Any]) -> _ModelT | None:
+    """Given an ``include_raw=True`` structured-output result, return the parsed
+    model - recovering from a pure string-length overflow locally first. Returns
+    ``None`` when there's nothing usable: a refusal, no tool call at all, or a
+    validation failure that truncation doesn't fix (e.g. a missing required field).
+    """
+    parsed = raw_result.get("parsed")
+    if parsed is not None:
+        return parsed  # type: ignore[no-any-return]
+
+    raw_message = raw_result.get("raw")
+    tool_calls = getattr(raw_message, "tool_calls", None) or []
+    if not tool_calls:
+        return None
+
+    try:
+        return model_cls(**_truncate_oversized_strings(model_cls, tool_calls[0].get("args", {})))
+    except ValidationError:
+        return None
 
 
 class LangChainLLM:
@@ -37,8 +79,11 @@ class LangChainLLM:
             kwargs["reasoning_effort"] = settings.effort
 
         model = init_chat_model(settings.resolved_model, model_provider=settings.provider, **kwargs)
-        self._triage_model = model.with_structured_output(TriageResult)
-        self._compose_model = model.with_structured_output(DraftBody)
+        # include_raw=True: a validation failure (e.g. a field over its max_length)
+        # would otherwise raise before we ever see the model's actual tool-call
+        # arguments, with no chance to recover - see _parse_structured.
+        self._triage_model = model.with_structured_output(TriageResult, include_raw=True)
+        self._compose_model = model.with_structured_output(DraftBody, include_raw=True)
 
     def triage(self, message: EmailMessage) -> TriageResult:
         prompt = [
@@ -55,8 +100,12 @@ class LangChainLLM:
             ),
         ]
         try:
-            result = self._triage_model.invoke(prompt)
+            raw_result = self._triage_model.invoke(prompt)
+            result = _parse_structured(TriageResult, raw_result)
         except Exception:
+            result = None
+
+        if result is None:
             # Degrading beats dying: one malformed response must not kill the run.
             # Low confidence correctly routes the message to a human instead.
             return TriageResult(
@@ -67,8 +116,6 @@ class LangChainLLM:
                 summary="Triage failed; routed to a human for review.",
                 reasoning="The model call or its structured output failed validation.",
             )
-        if not isinstance(result, TriageResult):
-            raise LLMError(f"expected a TriageResult, got {type(result).__name__}")
         return result
 
     def compose(
@@ -101,9 +148,11 @@ class LangChainLLM:
             ),
         ]
         try:
-            result = self._compose_model.invoke(prompt)
+            raw_result = self._compose_model.invoke(prompt)
         except Exception as exc:
             raise LLMError(f"compose failed: {exc}") from exc
-        if not isinstance(result, DraftBody):
-            raise LLMError(f"expected a DraftBody, got {type(result).__name__}")
+
+        result = _parse_structured(DraftBody, raw_result)
+        if result is None:
+            raise LLMError("compose failed: model did not return a usable draft")
         return result

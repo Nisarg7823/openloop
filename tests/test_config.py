@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
@@ -73,3 +74,21 @@ def test_get_settings_caches_until_reload(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("OPENLOOP_DRY_RUN", "false")
     assert get_settings() is first
     assert get_settings(reload=True).dry_run is False
+
+
+def test_get_settings_loads_env_file_vars_into_the_process_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A var in .env that isn't OPENLOOP_-prefixed - an API key an SDK reads directly
+    from os.environ, like ANTHROPIC_API_KEY - must still reach the real process
+    environment. pydantic-settings' own env_file loading only populates its own
+    model's fields; it never touches os.environ, so a third-party SDK would otherwise
+    never see a key that only exists in .env.
+    """
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("SOME_THIRD_PARTY_API_KEY=secret-value-123\n")
+    monkeypatch.delenv("SOME_THIRD_PARTY_API_KEY", raising=False)
+
+    get_settings(reload=True)
+
+    assert os.environ.get("SOME_THIRD_PARTY_API_KEY") == "secret-value-123"
