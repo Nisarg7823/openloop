@@ -30,3 +30,7 @@ openloop-checkpoints*
 
 # Local-only build notes (phase-by-phase plan)
 PHASES.md
+
+# Candidate profile - personal/private, never committed
+nisarg-profile-context.md
+candidate-profile.md
