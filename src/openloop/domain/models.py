@@ -183,6 +183,11 @@ class Application(BaseModel):
     follow_ups_sent: int = Field(default=0, ge=0)
     last_follow_up_at: datetime | None = None
     awaiting_my_reply: bool = False
+    # Who to write to and what to reference, carried forward so a follow-up can still be
+    # drafted on a day with no new mail for this thread - which is the whole point of a
+    # nudge: reconcile sets these from the most recent inbound message it processes.
+    last_contact_address: str | None = None
+    last_inbound_message_id: str | None = None
     notes: list[str] = Field(default_factory=list)
 
     @field_validator(

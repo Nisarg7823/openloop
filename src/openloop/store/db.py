@@ -37,6 +37,8 @@ class ApplicationRow(Base):
     # Integer rather than Boolean: SQLite has no native bool, and being explicit keeps
     # the stored shape identical across SQLite and Postgres.
     awaiting_my_reply: Mapped[int] = mapped_column(Integer, default=0)
+    last_contact_address: Mapped[str | None] = mapped_column(String(320))
+    last_inbound_message_id: Mapped[str | None] = mapped_column(String(255))
     notes: Mapped[list[str]] = mapped_column(JSON, default=list)
 
 
