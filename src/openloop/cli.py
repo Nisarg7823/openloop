@@ -23,15 +23,11 @@ from rich.prompt import Prompt
 from rich.table import Table
 
 from openloop import __version__
-from openloop.config import Settings, get_settings
-from openloop.domain.enums import Category, Stage
-from openloop.domain.models import Application, TriageResult
+from openloop.bootstrap import build_deps, init_state
+from openloop.config import get_settings
 from openloop.graph.builder import build_graph
 from openloop.graph.checkpointer import sqlite_checkpointer
-from openloop.graph.state import Deps, GraphState
-from openloop.policy.cadence import detect_loops, plan_action
-from openloop.providers.llm import build_llm_client
-from openloop.providers.mail import build_mail_provider
+from openloop.reporting import build_status_rows
 from openloop.store.repository import TrackerRepository
 
 app = typer.Typer(
@@ -50,34 +46,6 @@ _VERDICT_CHOICES = ("approve", "edit", "reject", "defer")
 def version() -> None:
     """Print the installed version."""
     typer.echo(__version__)
-
-
-def _build_deps(settings: Settings | None = None) -> Deps:
-    settings = settings or get_settings(reload=True)
-    repo = TrackerRepository.from_url(settings.database_url)
-    mail = build_mail_provider(settings)
-    llm = build_llm_client(settings)
-    return Deps(mail=mail, llm=llm, repo=repo, settings=settings)
-
-
-def _init_state(run_id: str, now: datetime) -> GraphState:
-    return {
-        "run_id": run_id,
-        "now": now,
-        "since": now,
-        "raw_messages": [],
-        "triaged": [],
-        "applications_touched": [],
-        "new_applications": [],
-        "stage_changes": [],
-        "open_loops": [],
-        "planned_actions": [],
-        "drafts": [],
-        "decisions": {},
-        "executed": [],
-        "brief": None,
-        "errors": [],
-    }
 
 
 def _render_draft(entry: dict[str, Any]) -> None:
@@ -154,7 +122,7 @@ def run(
     """Run the agent once: ingest, triage, plan, and - if anything needs your review -
     pause for approval before anything goes out.
     """
-    deps = _build_deps()
+    deps = build_deps()
 
     if yes and not deps.settings.dry_run:
         console.print(
@@ -178,7 +146,7 @@ def run(
     with sqlite_checkpointer(deps.settings.checkpoint_path) as checkpointer:
         graph = build_graph(deps, checkpointer)
         config: RunnableConfig = {"configurable": {"thread_id": run_id}}
-        result = graph.invoke(_init_state(run_id, now), config)
+        result = graph.invoke(init_state(run_id, now), config)
 
         if "__interrupt__" in result:
             payload = result["__interrupt__"][0].value
@@ -190,7 +158,7 @@ def run(
 @app.command()
 def review() -> None:
     """Resume the run that was left paused for approval."""
-    deps = _build_deps()
+    deps = build_deps()
     run_id = deps.repo.unfinished_run_id()
     if run_id is None:
         console.print("[yellow]No paused run to review.[/yellow]")
@@ -209,67 +177,36 @@ def review() -> None:
         _print_brief(result)
 
 
-def _synthetic_triage(application: Application) -> TriageResult | None:
-    """Reconstruct just enough triage context for `status` to preview the right
-    action. ``status`` has no live message to re-triage, but an offer's stage is
-    persisted - without this, plan_action would never see "this is an offer" and
-    would preview draft_reply instead of escalate_to_human.
-    """
-    if application.stage is Stage.OFFER:
-        return TriageResult(
-            category=Category.OFFER, confidence=1.0, requires_reply=True, summary="offer"
-        )
-    return None
-
-
 @app.command()
 def status() -> None:
     """Where every application stands: this is the command you'll run most."""
-    deps = _build_deps()
+    deps = build_deps()
     now = datetime.now(UTC)
-    apps = deps.repo.list_all(include_terminal=True)
-    loops_by_key = {
-        loop.application_key: loop
-        for loop in detect_loops(
-            [a for a in apps if not a.stage.is_terminal], deps.settings.cadence, now
-        )
-    }
-
-    def _sort_key(application: Application) -> int:
-        loop = loops_by_key.get(application.key)
-        return loop.priority if loop else -1
+    rows = build_status_rows(deps, now)
 
     table = Table(title="openloop status")
     for column in ("Company", "Role", "Stage", "Last contact", "Open loop", "Next action"):
         table.add_column(column)
 
-    for application in sorted(apps, key=_sort_key, reverse=True):
-        loop = loops_by_key.get(application.key)
-        action = (
-            plan_action(loop, application, _synthetic_triage(application), deps.settings.guardrails)
-            if loop
-            else None
-        )
-        last_contact = application.last_activity_at()
-        days_since = (now - last_contact).total_seconds() / 86_400
+    for row in rows:
         table.add_row(
-            application.company or application.key,
-            application.role or "-",
-            application.stage.value,
-            f"{days_since:.0f}d ago",
-            loop.kind.value if loop else "-",
-            action.kind.value if action else "-",
+            row.company,
+            row.role,
+            row.stage,
+            f"{row.days_since_contact:.0f}d ago",
+            row.open_loop,
+            row.next_action,
         )
 
     console.print(table)
-    if not apps:
+    if not rows:
         console.print("[dim]No applications tracked yet. Run `openloop run` first.[/dim]")
 
 
 @app.command()
 def brief() -> None:
     """Print the last finished run's brief."""
-    deps = _build_deps()
+    deps = build_deps()
     text = deps.repo.latest_brief()
     if text is None:
         console.print("[yellow]No finished run yet. Run `openloop run` first.[/yellow]")
@@ -280,7 +217,7 @@ def brief() -> None:
 @app.command(name="log")
 def log(limit: int = typer.Option(20, "--limit", help="How many recent entries to show.")) -> None:
     """Recent audit log entries."""
-    deps = _build_deps()
+    deps = build_deps()
     records = deps.repo.recent_actions(limit=limit)
     if not records:
         console.print("[dim]No actions logged yet.[/dim]")
