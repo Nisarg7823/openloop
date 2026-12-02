@@ -143,3 +143,27 @@ def test_review_resumes_the_paused_run(tmp_path: Path) -> None:
     # The run is no longer paused - brief now reflects a finished run.
     brief_result = runner.invoke(app, ["brief"], env=env)
     assert brief_result.exit_code == 0
+
+
+def test_serve_help_lists_the_expected_options() -> None:
+    result = runner.invoke(app, ["serve", "--help"])
+    assert result.exit_code == 0
+    assert "--host" in result.stdout
+    assert "--port" in result.stdout
+    assert "--open" in result.stdout
+
+
+def test_serve_starts_uvicorn_with_the_given_host_and_port(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: dict[str, object] = {}
+
+    def fake_run(target: object, *, host: str, port: int, **kwargs: object) -> None:
+        calls["host"] = host
+        calls["port"] = port
+
+    monkeypatch.setattr("uvicorn.run", fake_run)
+    monkeypatch.setattr("webbrowser.open", lambda url: calls.setdefault("opened", url))
+
+    result = runner.invoke(app, ["serve", "--port", "9999", "--no-open"])
+    assert result.exit_code == 0
+    assert calls["port"] == 9999
+    assert "opened" not in calls

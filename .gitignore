@@ -30,3 +30,6 @@ openloop-checkpoints*
 
 # Local-only build notes (phase-by-phase plan)
 PHASES.md
+
+# Superpowers plan execution workspace (ledger, briefs, review packages)
+.superpowers/
