@@ -16,6 +16,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from langchain_core.runnables import RunnableConfig
 from langgraph.types import Command
 
 from openloop.bootstrap import build_deps, init_state
@@ -39,7 +40,7 @@ def _dashboard_context(deps: Deps) -> dict[str, Any]:
     if run_id is not None:
         with sqlite_checkpointer(deps.settings.checkpoint_path) as checkpointer:
             graph = build_graph(deps, checkpointer)
-            config = {"configurable": {"thread_id": run_id}}
+            config: RunnableConfig = {"configurable": {"thread_id": run_id}}
             snapshot = graph.get_state(config)
             if snapshot.interrupts:
                 drafts = list(snapshot.interrupts[0].value)
@@ -66,7 +67,7 @@ def run_now() -> RedirectResponse:
     now = datetime.now(UTC)
     with sqlite_checkpointer(deps.settings.checkpoint_path) as checkpointer:
         graph = build_graph(deps, checkpointer)
-        config = {"configurable": {"thread_id": run_id}}
+        config: RunnableConfig = {"configurable": {"thread_id": run_id}}
         graph.invoke(init_state(run_id, now), config)
 
     return RedirectResponse("/", status_code=303)
@@ -82,7 +83,7 @@ async def submit_review(request: Request) -> RedirectResponse:
 
     with sqlite_checkpointer(deps.settings.checkpoint_path) as checkpointer:
         graph = build_graph(deps, checkpointer)
-        config = {"configurable": {"thread_id": run_id}}
+        config: RunnableConfig = {"configurable": {"thread_id": run_id}}
         snapshot = graph.get_state(config)
         if not snapshot.interrupts:
             # Already resolved (e.g. a resubmitted form) - nothing to do.
