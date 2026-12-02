@@ -16,6 +16,9 @@ _DEFAULT_LOOKBACK_DAYS = 30
 def make_ingest_node(deps: Deps) -> GraphNode:
     def ingest(state: GraphState) -> dict[str, Any]:
         now = state["now"]
+        # Recorded immediately, not just on finish: a run that pauses at review and is
+        # never resumed still needs a row for `openloop review` (and `status`) to find.
+        deps.repo.start_run(state["run_id"], now)
         last_run = deps.repo.last_run_at()
         since = last_run if last_run is not None else now - timedelta(days=_DEFAULT_LOOKBACK_DAYS)
 
