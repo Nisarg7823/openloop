@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-6">openloop</h1>
+
+{% if drafts %}
+<form method="post" action="/review" class="space-y-4 mb-10">
+  <h2 class="text-lg font-semibold">Needs your review</h2>
+  {% for d in drafts %}
+  <fieldset class="border rounded-lg p-4 bg-white">
+    <div class="font-medium">
+      {{ d.company or "(unknown company)" }}{% if d.role %} - {{ d.role }}{% endif %}
+    </div>
+    <div class="text-sm text-gray-500 mb-2">{{ d.why }}</div>
+    <div class="text-sm mb-2"><span class="font-medium">Subject:</span> {{ d.subject }}</div>
+    <pre class="whitespace-pre-wrap text-sm bg-gray-50 p-3 rounded mb-2">{{ d.body }}</pre>
+    {% if d.rationale %}
+    <div class="text-xs text-gray-400 mb-3">{{ d.rationale }}</div>
+    {% endif %}
+    <div class="flex gap-4 mb-2">
+      {% for choice in ["approve", "edit", "reject", "defer"] %}
+      <label class="flex items-center gap-1 text-sm">
+        <input
+          type="radio"
+          name="verdict__{{ d.action_id }}"
+          value="{{ choice }}"
+          {% if choice == "defer" %}checked{% endif %}
+        >
+        {{ choice }}
+      </label>
+      {% endfor %}
+    </div>
+    <label class="block text-xs text-gray-400 mb-1">
+      Edited body (only used if you choose "edit" above)
+    </label>
+    <textarea
+      name="edited_body__{{ d.action_id }}"
+      class="w-full border rounded p-2 text-sm"
+      rows="4"
+    >{{ d.body }}</textarea>
+  </fieldset>
+  {% endfor %}
+  <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded">Submit review</button>
+</form>
+{% elif run_paused %}
+<p class="text-amber-600 mb-10">A run is awaiting your review.</p>
+{% else %}
+<form method="post" action="/run" class="mb-10">
+  <button type="submit" class="bg-green-600 text-white px-4 py-2 rounded">Run now</button>
+</form>
+{% endif %}
+
+<h2 class="text-lg font-semibold mb-2">Pipeline</h2>
+<table class="w-full text-sm border-collapse mb-10">
+  <thead>
+    <tr class="text-left border-b">
+      <th class="py-1 pr-4">Company</th>
+      <th class="py-1 pr-4">Role</th>
+      <th class="py-1 pr-4">Stage</th>
+      <th class="py-1 pr-4">Last contact</th>
+      <th class="py-1 pr-4">Open loop</th>
+      <th class="py-1 pr-4">Next action</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr class="border-b">
+      <td class="py-1 pr-4">{{ row.company }}</td>
+      <td class="py-1 pr-4">{{ row.role }}</td>
+      <td class="py-1 pr-4">{{ row.stage }}</td>
+      <td class="py-1 pr-4">{{ "%.0f"|format(row.days_since_contact) }}d ago</td>
+      <td class="py-1 pr-4">{{ row.open_loop }}</td>
+      <td class="py-1 pr-4">{{ row.next_action }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6" class="py-2 text-gray-400">No applications tracked yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% if brief is not none %}
+<h2 class="text-lg font-semibold mb-2">Last brief</h2>
+<pre class="whitespace-pre-wrap text-sm bg-white border rounded p-4">{{ brief }}</pre>
+{% endif %}
+{% endblock %}
