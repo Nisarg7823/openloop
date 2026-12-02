@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from openloop.config import CadenceSettings, GuardrailSettings
-from openloop.domain.enums import ActionKind, Category, LoopKind, Urgency
+from openloop.domain.enums import ActionKind, Category, LoopKind, Stage, Urgency
 from openloop.domain.models import Application, OpenLoop, PlannedAction, TriageResult
 
 
@@ -66,9 +66,14 @@ def _owed_by_me(app: Application, cadence: CadenceSettings, now: datetime) -> Op
     if not app.awaiting_my_reply:
         return None
     days_waiting = app.days_since_inbound(now)
-    if days_waiting is None or days_waiting < cadence.reply_owed_after_days:
+    if days_waiting is None:
         return None
-    extra_days = days_waiting - cadence.reply_owed_after_days
+    # An offer is urgent the moment it arrives - waiting out the normal grace period
+    # before surfacing it would be exactly the kind of delay this agent exists to avoid.
+    threshold = 0.0 if app.stage is Stage.OFFER else cadence.reply_owed_after_days
+    if days_waiting < threshold:
+        return None
+    extra_days = days_waiting - threshold
     priority = min(90, 70 + int(extra_days))
     return OpenLoop(
         application_key=app.key,

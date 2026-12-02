@@ -245,6 +245,8 @@ class TrackerRepository:
             follow_ups_sent=row.follow_ups_sent,
             last_follow_up_at=_aware(row.last_follow_up_at),
             awaiting_my_reply=bool(row.awaiting_my_reply),
+            last_contact_address=row.last_contact_address,
+            last_inbound_message_id=row.last_inbound_message_id,
             notes=list(row.notes or []),
         )
 
@@ -263,4 +265,6 @@ class TrackerRepository:
         row.follow_ups_sent = app.follow_ups_sent
         row.last_follow_up_at = app.last_follow_up_at
         row.awaiting_my_reply = int(app.awaiting_my_reply)
+        row.last_contact_address = app.last_contact_address
+        row.last_inbound_message_id = app.last_inbound_message_id
         row.notes = list(app.notes)
