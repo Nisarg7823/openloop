@@ -73,3 +73,10 @@ mypy_path = "src"
 # deferred into GmailProvider's methods, so this never affects code that doesn't use Gmail.
 module = ["google.*", "google_auth_oauthlib.*", "googleapiclient.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# google-auth's own Credentials.from_authorized_user_file is itself untyped, which
+# --strict flags as an untyped call from our (typed) module - a gap in that library,
+# not in ours.
+module = ["openloop.providers.mail.gmail"]
+disallow_untyped_calls = false

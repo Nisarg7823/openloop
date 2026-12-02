@@ -3,8 +3,7 @@
 Kept to the exact pattern given in the build plan: ``init_chat_model`` plus
 ``with_structured_output`` per contract. ``temperature`` is only passed when set -
 current Claude models reject sampling parameters outright, which is why Phase 2 defaults
-it to ``None``. Provider-specific tuning (reasoning effort, fallbacks) is verified against
-the installed client library in Phase 9, not guessed here.
+it to ``None``.
 """
 
 from __future__ import annotations
@@ -30,6 +29,12 @@ class LangChainLLM:
         kwargs: dict[str, Any] = {"max_retries": settings.max_retries}
         if settings.temperature is not None:
             kwargs["temperature"] = settings.temperature
+        if settings.effort is not None and settings.provider == "anthropic":
+            # Verified against the installed langchain-anthropic==1.7.13: ChatAnthropic
+            # takes this as a direct constructor field, forwarded through by
+            # init_chat_model's **kwargs. Not applied for openai - that provider's
+            # equivalent wasn't verified here and the project defaults to anthropic.
+            kwargs["reasoning_effort"] = settings.effort
 
         model = init_chat_model(settings.resolved_model, model_provider=settings.provider, **kwargs)
         self._triage_model = model.with_structured_output(TriageResult)

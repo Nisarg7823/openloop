@@ -109,6 +109,43 @@ def test_both_adapters_satisfy_mail_provider_protocol(provider: FixtureMailProvi
     assert isinstance(gmail, MailProvider)
 
 
+def test_gmail_fetch_combines_configured_query_with_the_date_filter() -> None:
+    # The whole point of OPENLOOP_MAIL__QUERY (e.g. a label) is to narrow the search -
+    # if fetch() ignores it, the setting is dead and every run searches the whole mailbox.
+    gmail = GmailProvider(
+        Path(".secrets/credentials.json"),
+        Path(".secrets/token.json"),
+        "",
+        query="label:job-search",
+    )
+    captured: dict[str, str] = {}
+
+    class _Request:
+        def execute(self) -> dict[str, object]:
+            return {"messages": []}
+
+    class _FakeMessages:
+        def list(self, *, userId: str, q: str, maxResults: int) -> _Request:  # noqa: N803
+            captured["q"] = q
+            return _Request()
+
+        def list_next(self, *_args: object, **_kwargs: object) -> None:
+            return None
+
+    class _FakeUsers:
+        def messages(self) -> _FakeMessages:
+            return _FakeMessages()
+
+    class _FakeService:
+        def users(self) -> _FakeUsers:
+            return _FakeUsers()
+
+    gmail._service_cache = _FakeService()
+    gmail.fetch(NOW, 10)
+
+    assert captured["q"] == f"label:job-search after:{NOW.date().isoformat()}"
+
+
 def test_import_mail_package_succeeds_without_gmail_extra() -> None:
     # A clean subprocess, not just "the module is already imported here", proves the
     # import graph itself has no eager google-api dependency.
