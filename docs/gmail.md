@@ -76,6 +76,15 @@ while you get each piece working.
 
 ## Troubleshooting
 
+- **`openloop run` finds zero messages even though the label exists** - creating the
+  label and applying it to a message are two separate steps. Open an email, click the
+  label (tag) icon in the toolbar, and check the box next to your label - the label
+  showing up in Gmail's sidebar only means it exists, not that anything has it yet.
+- **A label name you typed got rejected** ("only hyphens, underscores, lowercase...")
+  - that restriction isn't Gmail's; it's some other mail client's. Create the label
+    directly at mail.google.com (Settings → Labels → Create new label), where spaces
+    and mixed case are fine.
+
 - **"Access blocked: this app's request is invalid"** - usually means the OAuth
   consent screen's scopes don't match what the code requests, or the client type isn't
   "Desktop app". Re-check step 2.
