@@ -236,3 +236,25 @@ def log(limit: int = typer.Option(20, "--limit", help="How many recent entries t
             record.detail,
         )
     console.print(table)
+
+
+@app.command()
+def serve(
+    host: str = typer.Option("127.0.0.1", "--host"),
+    port: int = typer.Option(8765, "--port"),
+    open_: bool = typer.Option(
+        True, "--open/--no-open", help="Open a browser tab once the server is up."
+    ),
+) -> None:
+    """Run the local web dashboard."""
+    import webbrowser
+
+    import uvicorn
+
+    from openloop.web.app import app as web_app
+
+    url = f"http://{host}:{port}"
+    console.print(f"[green]Serving openloop at {url}[/green] (Ctrl+C to stop)")
+    if open_:
+        webbrowser.open(url)
+    uvicorn.run(web_app, host=host, port=port)
