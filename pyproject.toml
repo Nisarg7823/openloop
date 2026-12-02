@@ -67,3 +67,9 @@ python_version = "3.11"
 strict = true
 plugins = ["pydantic.mypy"]
 mypy_path = "src"
+
+[[tool.mypy.overrides]]
+# The gmail extra is optional and these packages ship no type stubs. Imports are also
+# deferred into GmailProvider's methods, so this never affects code that doesn't use Gmail.
+module = ["google.*", "google_auth_oauthlib.*", "googleapiclient.*"]
+ignore_missing_imports = true
