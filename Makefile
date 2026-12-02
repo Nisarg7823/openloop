@@ -13,7 +13,7 @@ lint:
 	ruff format --check .
 
 typecheck:
-	mypy src
+	mypy src scripts
 
 run:
 	openloop run

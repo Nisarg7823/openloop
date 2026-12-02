@@ -29,10 +29,16 @@ _INSTALL_HINT = (
 
 
 class GmailProvider:
-    def __init__(self, credentials_path: Path, token_path: Path, candidate_email: str) -> None:
+    def __init__(
+        self, credentials_path: Path, token_path: Path, candidate_email: str, query: str = ""
+    ) -> None:
         self._credentials_path = credentials_path
         self._token_path = token_path
         self._candidate_email = candidate_email.lower()
+        # Narrows the search (e.g. to a label) on top of the date filter fetch() adds.
+        # Left empty, this searches the whole mailbox - which is why the plan strongly
+        # recommends narrowing it (e.g. OPENLOOP_MAIL__QUERY="label:job-search").
+        self._query = query.strip()
         self._service_cache: Any = None
 
     def fetch(self, since: datetime, limit: int) -> list[EmailMessage]:
@@ -40,7 +46,7 @@ class GmailProvider:
         # after: is day-granular. Querying one day wider and filtering precisely in
         # Python avoids silently dropping mail received earlier today.
         query_since = since.date().isoformat()
-        query = f"after:{query_since}"
+        query = f"{self._query} after:{query_since}".strip()
 
         messages: list[EmailMessage] = []
         request = service.users().messages().list(userId="me", q=query, maxResults=limit)

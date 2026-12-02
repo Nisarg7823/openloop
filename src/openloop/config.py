@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
+from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -118,8 +119,17 @@ _settings: Settings | None = None
 
 
 def get_settings(reload: bool = False) -> Settings:
-    """Process-wide settings, read once. ``reload=True`` re-reads env and ``.env``."""
+    """Process-wide settings, read once. ``reload=True`` re-reads env and ``.env``.
+
+    ``Settings(env_file=".env")`` only populates this model's own OPENLOOP_*-prefixed
+    fields from that file - it never touches ``os.environ``. A var that isn't prefixed
+    (ANTHROPIC_API_KEY, OPENAI_API_KEY - the SDKs read these directly from the real
+    process environment) would otherwise sit in .env and never reach them, with the
+    client silently unauthenticated rather than erroring loudly. ``load_dotenv`` here
+    bridges that gap; it never overwrites a value already set in the real environment.
+    """
     global _settings
     if _settings is None or reload:
+        load_dotenv(".env", override=False)
         _settings = Settings()
     return _settings

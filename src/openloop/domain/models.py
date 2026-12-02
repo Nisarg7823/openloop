@@ -127,7 +127,7 @@ class TriageResult(BaseModel):
         max_length=300, description="One or two sentences on what the email says or asks."
     )
     reasoning: str = Field(
-        default="", max_length=400, description="Brief justification for the category chosen."
+        default="", max_length=600, description="Brief justification for the category chosen."
     )
 
     @field_validator("deadline")
@@ -143,7 +143,7 @@ class DraftBody(BaseModel):
     )
     rationale: str = Field(
         default="",
-        max_length=300,
+        max_length=600,
         description="Why this draft says what it says, for the human reviewing it.",
     )
 

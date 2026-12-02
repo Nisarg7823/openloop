@@ -20,5 +20,6 @@ def build_mail_provider(settings: Settings) -> MailProvider:
             settings.mail.credentials_path,
             settings.mail.token_path,
             settings.candidate_email,
+            settings.mail.query,
         )
     raise MailError(f"unknown mail provider: {settings.mail.provider!r}")
