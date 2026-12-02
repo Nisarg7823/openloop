@@ -227,6 +227,26 @@ class TrackerRepository:
             latest = session.scalar(select(func.max(RunRow.finished_at)))
         return _aware(latest)
 
+    def unfinished_run_id(self) -> str | None:
+        """The most recently started run still awaiting review, if any."""
+        with self._session() as session:
+            row = session.scalar(
+                select(RunRow)
+                .where(RunRow.finished_at.is_(None))
+                .order_by(RunRow.started_at.desc())
+            )
+        return row.run_id if row is not None else None
+
+    def latest_brief(self) -> str | None:
+        """The text brief of the most recently *finished* run, if any."""
+        with self._session() as session:
+            row = session.scalar(
+                select(RunRow)
+                .where(RunRow.finished_at.isnot(None))
+                .order_by(RunRow.finished_at.desc())
+            )
+        return row.brief if row is not None else None
+
     # ------------------------------------------------------------------ mapping
 
     @staticmethod
