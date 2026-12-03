@@ -34,3 +34,6 @@ PHASES.md
 # Candidate profile - personal/private, never committed
 nisarg-profile-context.md
 candidate-profile.md
+
+# Local worktrees for isolated plan execution
+.worktrees/
