@@ -12,6 +12,7 @@ from openloop.domain.enums import (
     ActionKind,
     Category,
     Disposition,
+    Fit,
     LoopKind,
     Stage,
     Urgency,
@@ -89,6 +90,33 @@ class EmailMessage(Base):
         return body
 
 
+class JobSearchCriteria(Base):
+    """Structured search/judging criteria, hand-kept in sync with the free-form candidate
+    profile markdown (see docs/job-discovery.md) rather than parsed out of it."""
+
+    target_roles: tuple[str, ...] = ()
+    target_locations: tuple[str, ...] = ()
+    target_companies: tuple[str, ...] = ()
+    avoid_companies: tuple[str, ...] = ()
+    grad_year_min: int | None = None
+    grad_year_max: int | None = None
+
+
+class JobPosting(Base):
+    company: str
+    role: str
+    location: str | None = None
+    url: str
+    source: str
+    description: str = ""
+    posted_at: datetime | None = None
+
+    @field_validator("posted_at")
+    @classmethod
+    def _coerce_utc(cls, value: datetime | None) -> datetime | None:
+        return _as_utc(value)
+
+
 # ---------------------------------------------------------------- LLM contracts
 # Not frozen: with_structured_output populates these. The field descriptions are sent
 # to the model as the schema, so they are effectively part of the prompt.
@@ -146,6 +174,11 @@ class DraftBody(BaseModel):
         max_length=300,
         description="Why this draft says what it says, for the human reviewing it.",
     )
+
+
+class FitResult(BaseModel):
+    fit: Fit
+    reason: str = Field(max_length=300, description="One-line reason for the fit label.")
 
 
 # ------------------------------------------------------------------ agent artifacts
@@ -214,6 +247,26 @@ def _days_between(then: datetime | None, now: datetime) -> float | None:
     if then is None:
         return None
     return (now - then).total_seconds() / _SECONDS_PER_DAY
+
+
+class JobSearchRow(Base):
+    """One row of the Job Search Tracker sheet tab."""
+
+    company: str
+    role: str | None = None
+    location: str | None = None
+    fit: Fit
+    why_it_fits: str
+    source: str
+    link: str
+    date_added: datetime
+    contact_email: str | None = None
+    status: str = "new"
+
+    @field_validator("date_added")
+    @classmethod
+    def _coerce_utc(cls, value: datetime) -> datetime:
+        return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
 class OpenLoop(Base):
