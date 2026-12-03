@@ -1,0 +1,60 @@
+{
+  "_scenario": {
+    "acme": "Backend Engineer, Remote -> role+location match, strong fit",
+    "driftwood": "Senior Backend Engineer, Remote -> role+location match, strong fit",
+    "northgate": "Backend Engineer, New York -> role match, location mismatch, good fit",
+    "ferrovia": "Backend Engineer, Remote -> on the avoid-companies list, check fit regardless of role match",
+    "brightpath": "Marketing Manager, Remote -> no role match, check fit",
+    "quantra": "Data Scientist, Austin -> no role match, check fit"
+  },
+  "postings": [
+    {
+      "company": "Acme Robotics",
+      "role": "Backend Engineer",
+      "location": "Remote",
+      "url": "https://boards.greenhouse.io/acmerobotics/jobs/1001",
+      "source": "greenhouse",
+      "description": "Build the services behind our fleet telemetry pipeline."
+    },
+    {
+      "company": "Driftwood Robotics",
+      "role": "Senior Backend Engineer",
+      "location": "Remote",
+      "url": "https://jobs.lever.co/driftwoodrobotics/2002",
+      "source": "lever",
+      "description": "Own the event pipeline that drives our robotics fleet."
+    },
+    {
+      "company": "Northgate Labs",
+      "role": "Backend Engineer",
+      "location": "New York",
+      "url": "https://jobs.ashbyhq.com/northgatelabs/3003",
+      "source": "ashby",
+      "description": "Help scale our payments ledger service."
+    },
+    {
+      "company": "Ferrovia Systems",
+      "role": "Backend Engineer",
+      "location": "Remote",
+      "url": "https://boards.greenhouse.io/ferroviasystems/jobs/4004",
+      "source": "greenhouse",
+      "description": "Backend role on our rail-scheduling platform."
+    },
+    {
+      "company": "BrightPath Media",
+      "role": "Marketing Manager",
+      "location": "Remote",
+      "url": "https://jobs.lever.co/brightpathmedia/5005",
+      "source": "lever",
+      "description": "Lead campaign strategy for our media brand."
+    },
+    {
+      "company": "Quantra Analytics",
+      "role": "Data Scientist",
+      "location": "Austin",
+      "url": "https://jobs.ashbyhq.com/quantraanalytics/6006",
+      "source": "ashby",
+      "description": "Build forecasting models for our analytics platform."
+    }
+  ]
+}
