@@ -20,6 +20,7 @@ from openloop.graph.nodes.plan import make_plan_node
 from openloop.graph.nodes.reconcile import make_reconcile_node
 from openloop.graph.nodes.report import make_report_node
 from openloop.graph.nodes.review import make_review_node
+from openloop.graph.nodes.sync_discovered import make_sync_discovered_node
 from openloop.graph.nodes.triage import make_triage_node
 from openloop.graph.serde import make_serializer
 from openloop.graph.state import Deps, GraphState
@@ -36,6 +37,7 @@ def build_graph(
 ) -> CompiledStateGraph[GraphState, None, GraphState, GraphState]:
     graph: StateGraph[GraphState, None, GraphState, GraphState] = StateGraph(GraphState)
 
+    graph.add_node("sync_discovered", make_sync_discovered_node(deps))
     graph.add_node("ingest", make_ingest_node(deps))
     graph.add_node("triage", make_triage_node(deps))
     graph.add_node("reconcile", make_reconcile_node(deps))
@@ -46,7 +48,8 @@ def build_graph(
     graph.add_node("execute", make_execute_node(deps))
     graph.add_node("report", make_report_node(deps))
 
-    graph.add_edge(START, "ingest")
+    graph.add_edge(START, "sync_discovered")
+    graph.add_edge("sync_discovered", "ingest")
     graph.add_edge("ingest", "triage")
     graph.add_edge("triage", "reconcile")
     graph.add_edge("reconcile", "loops")

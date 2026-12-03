@@ -47,9 +47,12 @@ def make_draft_node(deps: Deps) -> GraphNode:
                 continue
 
             last_message = _resolve_last_message(app, state)
-            instruction = (
-                "draft a reply" if action.kind is ActionKind.DRAFT_REPLY else "draft a follow-up"
-            )
+            if action.kind is ActionKind.DRAFT_REPLY:
+                instruction = "draft a reply"
+            elif action.kind is ActionKind.DRAFT_FOLLOW_UP:
+                instruction = "draft a follow-up"
+            else:
+                instruction = "draft cold outreach"
             try:
                 composed = deps.llm.compose(
                     instruction=instruction,

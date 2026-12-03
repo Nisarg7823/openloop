@@ -33,7 +33,13 @@ def detect_loops(
 
 
 def _detect_for_one(app: Application, cadence: CadenceSettings, now: datetime) -> OpenLoop | None:
-    for detector in (_deadline_approaching, _owed_by_me, _going_cold, _awaiting_their_reply):
+    for detector in (
+        _deadline_approaching,
+        _cold_outreach_ready,
+        _owed_by_me,
+        _going_cold,
+        _awaiting_their_reply,
+    ):
         if loop := detector(app, cadence, now):
             return loop
     return None
@@ -59,6 +65,22 @@ def _deadline_approaching(
         days_waiting=0.0,
         priority=priority,
         detail=detail,
+    )
+
+
+def _cold_outreach_ready(
+    app: Application, cadence: CadenceSettings, now: datetime
+) -> OpenLoop | None:
+    if app.source != "job-search" or app.stage is not Stage.DISCOVERED:
+        return None
+    if not app.last_contact_address or app.last_outbound_at is not None:
+        return None
+    return OpenLoop(
+        application_key=app.key,
+        kind=LoopKind.COLD_OUTREACH_READY,
+        days_waiting=0.0,
+        priority=55,
+        detail=f"contact: {app.last_contact_address}",
     )
 
 
@@ -140,6 +162,7 @@ def _awaiting_their_reply(
 _URGENCY_FOR_ACTION: dict[ActionKind, Urgency] = {
     ActionKind.DRAFT_REPLY: Urgency.HIGH,
     ActionKind.DRAFT_FOLLOW_UP: Urgency.NORMAL,
+    ActionKind.DRAFT_OUTREACH: Urgency.NORMAL,
     ActionKind.MARK_GHOSTED: Urgency.LOW,
     ActionKind.LOG_ONLY: Urgency.LOW,
 }
@@ -206,6 +229,14 @@ def plan_action(
             loop,
             run_id,
             rationale=f"Worth a nudge ({loop.detail}).",
+        )
+    if loop.kind is LoopKind.COLD_OUTREACH_READY:
+        return _action(
+            app,
+            ActionKind.DRAFT_OUTREACH,
+            loop,
+            run_id,
+            rationale=f"Contact now available ({loop.detail}) - drafting cold outreach.",
         )
     if loop.kind is LoopKind.GOING_COLD:
         return _action(

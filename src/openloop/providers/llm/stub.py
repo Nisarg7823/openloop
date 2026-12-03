@@ -294,9 +294,17 @@ class StubLLM:
             candidate_pitch.strip().splitlines()[0].strip() if candidate_pitch.strip() else ""
         )
 
-        is_follow_up = "follow" in instruction.lower() or "nudge" in instruction.lower()
+        instruction_lower = instruction.lower()
+        is_cold_outreach = "outreach" in instruction_lower
+        is_follow_up = "follow" in instruction_lower or "nudge" in instruction_lower
 
-        if is_follow_up and application.follow_ups_sent >= 1:
+        if is_cold_outreach:
+            body = _cold_outreach_body(contact, candidate_name, company, role, pitch_line)
+            rationale = (
+                "Cold outreach using the three-part structure: understood the role, "
+                "relevant work, one specific ask."
+            )
+        elif is_follow_up and application.follow_ups_sent >= 1:
             body = _second_nudge_body(contact, candidate_name, company, role)
             rationale = "Second follow-up: kept it short and gave them an explicit easy out."
         elif is_follow_up:
@@ -474,6 +482,19 @@ def _second_nudge_body(contact: str, candidate_name: str, company: str, role: st
         f"Following up once more on my application{role_phrase} at {company}. "
         "Totally understand if priorities have shifted on your end - just let me know "
         "either way so I can plan accordingly.\n\n"
+        f"Best,\n{candidate_name}"
+    )
+
+
+def _cold_outreach_body(
+    contact: str, candidate_name: str, company: str, role: str | None, pitch_line: str
+) -> str:
+    role_phrase = f" the {role} role at {company}" if role else f" opportunities at {company}"
+    pitch_sentence = f" {pitch_line}" if pitch_line else ""
+    return (
+        f"Hi {contact},\n\n"
+        f"I came across{role_phrase} and wanted to reach out directly.{pitch_sentence}\n\n"
+        "Would you be open to a short call this week to talk through the role?\n\n"
         f"Best,\n{candidate_name}"
     )
 

@@ -417,3 +417,35 @@ def test_redact_masks_a_phone_number() -> None:
 
 def test_redact_leaves_ordinary_text_untouched() -> None:
     assert redact("Thanks for applying to the role.") == "Thanks for applying to the role."
+
+
+def test_cold_outreach_ready_fires_when_contact_is_filled() -> None:
+    app = _app(
+        stage=Stage.DISCOVERED, source="job-search", last_contact_address="hr@acme.com"
+    )
+    loops = detect_loops([app], CADENCE, NOW)
+    assert loops[0].kind is LoopKind.COLD_OUTREACH_READY
+
+
+def test_cold_outreach_ready_does_not_fire_without_contact() -> None:
+    app = _app(stage=Stage.DISCOVERED, source="job-search")
+    assert detect_loops([app], CADENCE, NOW) == []
+
+
+def test_cold_outreach_ready_does_not_refire_after_sending() -> None:
+    app = _app(
+        stage=Stage.DISCOVERED,
+        source="job-search",
+        last_contact_address="hr@acme.com",
+        last_outbound_at=NOW - timedelta(days=1),
+    )
+    assert detect_loops([app], CADENCE, NOW) == []
+
+
+def test_plan_action_for_cold_outreach_ready_drafts_outreach() -> None:
+    app = _app(stage=Stage.DISCOVERED, source="job-search", last_contact_address="hr@acme.com")
+    loop = _only_loop([app])
+    assert loop is not None
+    action = plan_action(loop, app, None, GUARDRAILS)
+    assert action.kind is ActionKind.DRAFT_OUTREACH
+    assert action.urgency is Urgency.NORMAL
