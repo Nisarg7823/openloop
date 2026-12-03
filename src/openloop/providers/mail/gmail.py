@@ -14,13 +14,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from openloop.domain.models import EmailMessage
+from openloop.providers.google_auth import GMAIL_SCOPE, build_credentials
 from openloop.providers.mail.base import MailError
 
 if TYPE_CHECKING:
     from datetime import datetime
-
-# Drafts need modify; never request the full-mailbox https://mail.google.com/ scope.
-_SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
 
 _INSTALL_HINT = (
     "Gmail support needs the 'gmail' extra: pip install -e '.[gmail]' "
@@ -29,10 +27,17 @@ _INSTALL_HINT = (
 
 
 class GmailProvider:
-    def __init__(self, credentials_path: Path, token_path: Path, candidate_email: str) -> None:
+    def __init__(
+        self,
+        credentials_path: Path,
+        token_path: Path,
+        candidate_email: str,
+        extra_scopes: tuple[str, ...] = (),
+    ) -> None:
         self._credentials_path = credentials_path
         self._token_path = token_path
         self._candidate_email = candidate_email.lower()
+        self._extra_scopes = extra_scopes
         self._service_cache: Any = None
 
     def fetch(self, since: datetime, limit: int) -> list[EmailMessage]:
@@ -100,30 +105,18 @@ class GmailProvider:
         if self._service_cache is not None:
             return self._service_cache
         try:
-            from google.auth.transport.requests import Request
-            from google.oauth2.credentials import Credentials
-            from google_auth_oauthlib.flow import InstalledAppFlow
             from googleapiclient.discovery import build
         except ImportError as exc:
             raise MailError(_INSTALL_HINT) from exc
 
-        creds = None
-        if self._token_path.is_file():
-            creds = Credentials.from_authorized_user_file(str(self._token_path), _SCOPES)
-        if not creds or not creds.valid:
-            if creds and creds.expired and creds.refresh_token:
-                creds.refresh(Request())
-            else:
-                if not self._credentials_path.is_file():
-                    raise MailError(
-                        f"no Gmail credentials at {self._credentials_path}. {_INSTALL_HINT}"
-                    )
-                flow = InstalledAppFlow.from_client_secrets_file(
-                    str(self._credentials_path), _SCOPES
-                )
-                creds = flow.run_local_server(port=0)
-            self._token_path.parent.mkdir(parents=True, exist_ok=True)
-            self._token_path.write_text(creds.to_json())
+        try:
+            creds = build_credentials(
+                self._credentials_path, self._token_path, [GMAIL_SCOPE, *self._extra_scopes]
+            )
+        except ImportError as exc:
+            raise MailError(_INSTALL_HINT) from exc
+        except FileNotFoundError as exc:
+            raise MailError(f"{exc}. {_INSTALL_HINT}") from exc
 
         self._service_cache = build("gmail", "v1", credentials=creds)
         return self._service_cache
