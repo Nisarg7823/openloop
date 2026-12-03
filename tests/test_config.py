@@ -73,3 +73,15 @@ def test_get_settings_caches_until_reload(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("OPENLOOP_DRY_RUN", "false")
     assert get_settings() is first
     assert get_settings(reload=True).dry_run is False
+
+
+def test_job_search_settings_defaults_are_credential_free() -> None:
+    settings = _settings()
+    assert settings.job_search.jobs_provider == "fixture"
+    assert settings.job_search.sheets_provider == "fixture"
+    assert settings.job_search.max_new_rows_per_run == 20
+
+
+def test_job_search_settings_env_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENLOOP_JOB_SEARCH__MAX_NEW_ROWS_PER_RUN", "5")
+    assert _settings().job_search.max_new_rows_per_run == 5
