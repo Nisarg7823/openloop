@@ -37,3 +37,6 @@ candidate-profile.md
 
 # Local worktrees for isolated plan execution
 .worktrees/
+
+# Personal architecture notes - for my own reference, never committed
+docs/ARCHITECTURE.md
