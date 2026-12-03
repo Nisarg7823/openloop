@@ -10,13 +10,16 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
 
 from openloop.config import GuardrailSettings, Settings
-from openloop.domain.enums import ActionKind, Stage
-from openloop.domain.models import Application
+from openloop.domain.enums import ActionKind, Disposition, Fit, Stage
+from openloop.domain.models import Application, JobSearchRow
 from openloop.graph.builder import build_graph
+from openloop.graph.nodes.sync_discovered import make_sync_discovered_node
 from openloop.graph.serde import make_serializer
 from openloop.graph.state import Deps, GraphState
 from openloop.providers.llm.stub import StubLLM
 from openloop.providers.mail.fixture import FixtureMailProvider
+from openloop.providers.sheets.base import SheetsError
+from openloop.providers.sheets.fixture import InMemorySheetsProvider
 from openloop.store.repository import TrackerRepository
 
 FIXTURE_PATH = Path(__file__).parent.parent / "fixtures" / "inbox.json"
@@ -306,6 +309,340 @@ def test_blocked_recipient_never_reaches_review() -> None:
 
     payload = result["__interrupt__"][0].value if "__interrupt__" in result else []
     assert all(entry["company"] != "Blocked Co" for entry in payload)  # never offered for review
+
+    draft_actions = [a for a in result["planned_actions"] if a.kind.needs_draft]
+    graph.invoke(Command(resume={a.id: {"verdict": "defer"} for a in draft_actions}), config)
+
+
+# --------------------------------------------------------------------- sync_discovered
+
+
+def test_sync_discovered_creates_application_from_sheet_row() -> None:
+    deps, repo, _mail = _build()
+    sheets = InMemorySheetsProvider()
+    deps = Deps(mail=deps.mail, llm=deps.llm, repo=deps.repo, settings=deps.settings, sheets=sheets)
+    sheets.append_row(
+        JobSearchRow(
+            company="Acme Robotics",
+            fit=Fit.STRONG,
+            why_it_fits="matches",
+            source="greenhouse",
+            link="https://x/1",
+            date_added=NOW,
+        )
+    )
+
+    node = make_sync_discovered_node(deps)
+    node(_init_state("run-1", NOW))
+
+    app = repo.get("co:acme-robotics")
+    assert app is not None
+    assert app.stage is Stage.DISCOVERED
+    assert app.source == "job-search"
+
+
+def test_sync_discovered_fills_in_contact_email() -> None:
+    deps, repo, _mail = _build()
+    repo.upsert(
+        Application(
+            key="co:acme-robotics",
+            company="Acme Robotics",
+            stage=Stage.DISCOVERED,
+            source="job-search",
+            first_seen_at=NOW,
+        )
+    )
+    sheets = InMemorySheetsProvider()
+    deps = Deps(mail=deps.mail, llm=deps.llm, repo=deps.repo, settings=deps.settings, sheets=sheets)
+    sheets.append_row(
+        JobSearchRow(
+            company="Acme Robotics",
+            fit=Fit.STRONG,
+            why_it_fits="matches",
+            source="greenhouse",
+            link="https://x/1",
+            date_added=NOW,
+            contact_email="hr@acme.com",
+        )
+    )
+
+    node = make_sync_discovered_node(deps)
+    node(_init_state("run-1", NOW))
+
+    app = repo.get("co:acme-robotics")
+    assert app is not None
+    assert app.last_contact_address == "hr@acme.com"
+
+
+def test_sync_discovered_is_a_noop_when_deps_sheets_is_none() -> None:
+    deps, _repo, _mail = _build()
+    node = make_sync_discovered_node(deps)
+    assert node(_init_state("run-1", NOW)) == {}
+
+
+def test_sync_discovered_reports_a_sheets_error_instead_of_raising() -> None:
+    deps, _repo, _mail = _build()
+
+    class _BrokenSheets:
+        def list_rows(self) -> list[JobSearchRow]:
+            raise SheetsError("tab not found")
+
+        def append_row(self, row: JobSearchRow) -> None:
+            raise NotImplementedError
+
+        def update_status(self, link: str, status: str) -> None:
+            raise NotImplementedError
+
+    deps = Deps(
+        mail=deps.mail, llm=deps.llm, repo=deps.repo, settings=deps.settings, sheets=_BrokenSheets()
+    )
+    node = make_sync_discovered_node(deps)
+
+    result = node(_init_state("run-1", NOW))
+
+    assert result == {"errors": ["sync_discovered: tab not found"]}
+
+
+def test_sync_discovered_never_overwrites_an_inbox_tracked_contact() -> None:
+    deps, repo, _mail = _build()
+    repo.upsert(
+        Application(
+            key="co:acme-robotics",
+            company="Acme Robotics",
+            stage=Stage.TECHNICAL,
+            source="email",
+            last_contact_address="recruiter@acme.com",
+            first_seen_at=NOW,
+        )
+    )
+    sheets = InMemorySheetsProvider()
+    deps = Deps(mail=deps.mail, llm=deps.llm, repo=deps.repo, settings=deps.settings, sheets=sheets)
+    sheets.append_row(
+        JobSearchRow(
+            company="Acme Robotics",
+            fit=Fit.STRONG,
+            why_it_fits="matches",
+            source="greenhouse",
+            link="https://x/1",
+            date_added=NOW,
+            contact_email="founder@acme.com",
+        )
+    )
+
+    node = make_sync_discovered_node(deps)
+    node(_init_state("run-1", NOW))
+
+    app = repo.get("co:acme-robotics")
+    assert app is not None
+    assert app.last_contact_address == "recruiter@acme.com"
+
+
+def test_sync_discovered_never_overwrites_a_contact_already_set_from_the_sheet() -> None:
+    deps, repo, _mail = _build()
+    repo.upsert(
+        Application(
+            key="co:acme-robotics",
+            company="Acme Robotics",
+            stage=Stage.DISCOVERED,
+            source="job-search",
+            last_contact_address="hr@acme.com",
+            first_seen_at=NOW,
+        )
+    )
+    sheets = InMemorySheetsProvider()
+    deps = Deps(mail=deps.mail, llm=deps.llm, repo=deps.repo, settings=deps.settings, sheets=sheets)
+    sheets.append_row(
+        JobSearchRow(
+            company="Acme Robotics",
+            fit=Fit.STRONG,
+            why_it_fits="matches",
+            source="greenhouse",
+            link="https://x/1",
+            date_added=NOW,
+            contact_email="updated@acme.com",
+        )
+    )
+
+    node = make_sync_discovered_node(deps)
+    node(_init_state("run-1", NOW))
+
+    app = repo.get("co:acme-robotics")
+    assert app is not None
+    assert app.last_contact_address == "hr@acme.com"
+
+
+def test_sync_discovered_does_not_clobber_a_human_edited_status() -> None:
+    deps, repo, _mail = _build()
+    repo.upsert(
+        Application(
+            key="co:acme-robotics",
+            company="Acme Robotics",
+            stage=Stage.DISCOVERED,
+            source="job-search",
+            last_outbound_at=NOW,
+            first_seen_at=NOW,
+        )
+    )
+    repo.log_action(
+        action_id="a1",
+        run_id="run-0",
+        application_key="co:acme-robotics",
+        kind=ActionKind.DRAFT_OUTREACH,
+        disposition=Disposition.SENT,
+    )
+    sheets = InMemorySheetsProvider()
+    deps = Deps(mail=deps.mail, llm=deps.llm, repo=deps.repo, settings=deps.settings, sheets=sheets)
+    sheets.append_row(
+        JobSearchRow(
+            company="Acme Robotics",
+            fit=Fit.STRONG,
+            why_it_fits="matches",
+            source="greenhouse",
+            link="https://x/1",
+            date_added=NOW,
+            status="interviewing",
+        )
+    )
+
+    node = make_sync_discovered_node(deps)
+    node(_init_state("run-1", NOW))
+
+    rows = {r.link: r.status for r in sheets.list_rows()}
+    assert rows["https://x/1"] == "interviewing"
+
+
+def test_sync_discovered_does_not_mark_sent_for_a_dry_run_draft() -> None:
+    deps, repo, _mail = _build()
+    repo.upsert(
+        Application(
+            key="co:acme-robotics",
+            company="Acme Robotics",
+            stage=Stage.DISCOVERED,
+            source="job-search",
+            last_outbound_at=NOW,
+            first_seen_at=NOW,
+        )
+    )
+    repo.log_action(
+        action_id="a1",
+        run_id="run-0",
+        application_key="co:acme-robotics",
+        kind=ActionKind.DRAFT_OUTREACH,
+        disposition=Disposition.SAVED_AS_DRAFT,
+    )
+    sheets = InMemorySheetsProvider()
+    deps = Deps(mail=deps.mail, llm=deps.llm, repo=deps.repo, settings=deps.settings, sheets=sheets)
+    sheets.append_row(
+        JobSearchRow(
+            company="Acme Robotics",
+            fit=Fit.STRONG,
+            why_it_fits="matches",
+            source="greenhouse",
+            link="https://x/1",
+            date_added=NOW,
+        )
+    )
+
+    node = make_sync_discovered_node(deps)
+    node(_init_state("run-1", NOW))
+
+    rows = {r.link: r.status for r in sheets.list_rows()}
+    assert rows["https://x/1"] == "new"
+
+
+def test_sync_discovered_marks_sent_only_after_a_real_send() -> None:
+    deps, repo, _mail = _build()
+    repo.upsert(
+        Application(
+            key="co:acme-robotics",
+            company="Acme Robotics",
+            stage=Stage.DISCOVERED,
+            source="job-search",
+            last_outbound_at=NOW,
+            first_seen_at=NOW,
+        )
+    )
+    repo.log_action(
+        action_id="a1",
+        run_id="run-0",
+        application_key="co:acme-robotics",
+        kind=ActionKind.DRAFT_OUTREACH,
+        disposition=Disposition.SENT,
+    )
+    sheets = InMemorySheetsProvider()
+    deps = Deps(mail=deps.mail, llm=deps.llm, repo=deps.repo, settings=deps.settings, sheets=sheets)
+    sheets.append_row(
+        JobSearchRow(
+            company="Acme Robotics",
+            fit=Fit.STRONG,
+            why_it_fits="matches",
+            source="greenhouse",
+            link="https://x/1",
+            date_added=NOW,
+        )
+    )
+
+    node = make_sync_discovered_node(deps)
+    node(_init_state("run-1", NOW))
+
+    rows = {r.link: r.status for r in sheets.list_rows()}
+    assert rows["https://x/1"] == "sent"
+
+
+def test_two_postings_same_company_collapse_to_one_application() -> None:
+    deps, repo, _mail = _build()
+    sheets = InMemorySheetsProvider()
+    deps = Deps(mail=deps.mail, llm=deps.llm, repo=deps.repo, settings=deps.settings, sheets=sheets)
+    sheets.append_row(
+        JobSearchRow(
+            company="Acme Robotics",
+            fit=Fit.STRONG,
+            why_it_fits="matches",
+            source="greenhouse",
+            link="https://x/1",
+            date_added=NOW,
+        )
+    )
+    sheets.append_row(
+        JobSearchRow(
+            company="Acme Robotics",
+            fit=Fit.GOOD,
+            why_it_fits="also matches",
+            source="lever",
+            link="https://x/2",
+            date_added=NOW,
+        )
+    )
+
+    node = make_sync_discovered_node(deps)
+    node(_init_state("run-1", NOW))
+
+    assert len(repo.list_all()) == 1
+    assert repo.get("co:acme-robotics") is not None
+
+
+def test_discovered_application_with_contact_drives_a_draft_outreach_action() -> None:
+    deps, repo, mail = _build()
+    mail._messages = [m for m in mail._messages if m.thread_id == "t-northbeam" or m.is_outbound]
+    repo.upsert(
+        Application(
+            key="co:acme-robotics",
+            company="Acme Robotics",
+            role="Backend Engineer",
+            stage=Stage.DISCOVERED,
+            source="job-search",
+            first_seen_at=NOW - timedelta(days=1),
+            last_contact_address="hr@acme.com",
+        )
+    )
+    graph = _graph(deps)
+    result, config = _run_to_interrupt(graph, "run-1")
+
+    actions_by_app = {a.application_key: a for a in result["planned_actions"]}
+    assert actions_by_app["co:acme-robotics"].kind is ActionKind.DRAFT_OUTREACH
+
+    payload = result["__interrupt__"][0].value
+    assert any(entry["company"] == "Acme Robotics" for entry in payload)
 
     draft_actions = [a for a in result["planned_actions"] if a.kind.needs_draft]
     graph.invoke(Command(resume={a.id: {"verdict": "defer"} for a in draft_actions}), config)

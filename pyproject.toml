@@ -29,6 +29,7 @@ gmail = [
     "google-auth-oauthlib>=1.2",
     "google-auth-httplib2>=0.2",
 ]
+firecrawl = ["firecrawl-py==4.60.0"]
 postgres = [
     "langgraph-checkpoint-postgres==3.2.1",
     "psycopg[binary]>=3.2",
@@ -70,6 +71,19 @@ mypy_path = "src"
 
 [[tool.mypy.overrides]]
 # The gmail extra is optional and these packages ship no type stubs. Imports are also
-# deferred into GmailProvider's methods, so this never affects code that doesn't use Gmail.
+# deferred into GmailProvider's/GoogleSheetsProvider's methods, so this never affects
+# code that doesn't use Gmail or Sheets.
 module = ["google.*", "google_auth_oauthlib.*", "googleapiclient.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Callers of the untyped Google auth library above: disallow_untyped_calls can only be
+# relaxed where the call happens, not where the called function is defined.
+module = ["openloop.providers.google_auth"]
+disallow_untyped_calls = false
+
+[[tool.mypy.overrides]]
+# The firecrawl extra is optional and ships no type stubs. Imports are deferred into
+# FirecrawlJobsProvider's methods, so this never affects code that doesn't use it.
+module = ["firecrawl.*"]
 ignore_missing_imports = true

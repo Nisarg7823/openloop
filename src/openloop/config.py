@@ -90,6 +90,30 @@ class MailSettings(BaseModel):
     max_messages: int = Field(default=50, ge=1)
 
 
+class JobSearchSettings(BaseModel):
+    """Structured criteria and provider wiring for ``openloop discover``.
+
+    Kept in sync with the free-form candidate profile markdown by hand - see
+    docs/job-discovery.md.
+    """
+
+    jobs_provider: Literal["fixture", "firecrawl"] = "fixture"
+    sheets_provider: Literal["fixture", "google"] = "fixture"
+    fixture_postings_path: Path = Path("fixtures/job_postings.json")
+    profile_path: Path = Path("candidate-profile.md")
+    spreadsheet_id: str = ""
+    sheet_tab_name: str = "Job Search Tracker"
+    target_roles: tuple[str, ...] = ()
+    target_locations: tuple[str, ...] = ()
+    target_companies: tuple[str, ...] = ()
+    avoid_companies: tuple[str, ...] = ()
+    grad_year_min: int | None = None
+    grad_year_max: int | None = None
+    # Firecrawl calls cost money per search and scrape; unbounded isn't the right
+    # default any more than GuardrailSettings.max_outbound_per_run was.
+    max_new_rows_per_run: int = Field(default=20, ge=0)
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="OPENLOOP_",
@@ -112,6 +136,7 @@ class Settings(BaseSettings):
     guardrails: GuardrailSettings = Field(default_factory=GuardrailSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
     mail: MailSettings = Field(default_factory=MailSettings)
+    job_search: JobSearchSettings = Field(default_factory=JobSearchSettings)
 
 
 _settings: Settings | None = None

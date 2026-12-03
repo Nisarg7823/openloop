@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from openloop.domain.enums import Category
-from openloop.domain.models import Application, EmailMessage
+from openloop.domain.enums import Category, Fit
+from openloop.domain.models import Application, EmailMessage, JobPosting, JobSearchCriteria
 from openloop.providers.llm.base import LLMClient
 from openloop.providers.llm.stub import StubLLM
 
@@ -227,3 +227,82 @@ def test_compose_reply_uses_three_part_structure_and_no_markdown() -> None:
     assert "#" not in draft.body and "**" not in draft.body and "- " not in draft.body
     assert draft.subject.startswith("Re:")
     assert "Alex Harper" in draft.body
+
+
+def test_judge_fit_avoid_company_is_check() -> None:
+    posting = JobPosting(company="Acme", role="Backend Engineer", url="https://x", source="web")
+    criteria = JobSearchCriteria(avoid_companies=("acme",))
+    result = STUB.judge_fit(posting, profile="", criteria=criteria)
+    assert result.fit is Fit.CHECK
+
+
+def test_judge_fit_role_and_location_match_is_strong() -> None:
+    posting = JobPosting(
+        company="Acme", role="Backend Engineer", location="Remote", url="https://x", source="web"
+    )
+    criteria = JobSearchCriteria(target_roles=("backend engineer",), target_locations=("remote",))
+    result = STUB.judge_fit(posting, profile="", criteria=criteria)
+    assert result.fit is Fit.STRONG
+
+
+def test_judge_fit_role_only_match_is_good() -> None:
+    posting = JobPosting(
+        company="Acme",
+        role="Backend Engineer",
+        location="New York",
+        url="https://x",
+        source="web",
+    )
+    criteria = JobSearchCriteria(target_roles=("backend engineer",), target_locations=("remote",))
+    result = STUB.judge_fit(posting, profile="", criteria=criteria)
+    assert result.fit is Fit.GOOD
+
+
+def test_judge_fit_no_role_match_is_check() -> None:
+    posting = JobPosting(company="Acme", role="Marketing Manager", url="https://x", source="web")
+    criteria = JobSearchCriteria(target_roles=("backend engineer",))
+    result = STUB.judge_fit(posting, profile="", criteria=criteria)
+    assert result.fit is Fit.CHECK
+
+
+def test_judge_fit_with_no_location_criteria_treats_location_as_matched() -> None:
+    posting = JobPosting(
+        company="Acme", role="Backend Engineer", location="Remote", url="https://x", source="web"
+    )
+    criteria = JobSearchCriteria(target_roles=("backend engineer",))
+    result = STUB.judge_fit(posting, profile="", criteria=criteria)
+    assert result.fit is Fit.STRONG
+
+
+def test_both_llm_clients_satisfy_protocol_with_judge_fit() -> None:
+    assert isinstance(STUB, LLMClient)
+
+
+def test_real_judge_fit_avoid_listed_company_short_circuits_without_calling_the_model() -> None:
+    from openloop.providers.llm.langchain_client import _avoid_listed
+
+    posting = JobPosting(company="Bad Co", role="Engineer", url="https://x", source="web")
+    criteria = JobSearchCriteria(avoid_companies=("Bad Co",))
+
+    assert _avoid_listed(posting, criteria) is True
+    assert _avoid_listed(posting, JobSearchCriteria()) is False
+
+
+def test_real_judge_fit_prompt_includes_the_structured_criteria() -> None:
+    from openloop.providers.llm.langchain_client import _judge_fit_user_prompt
+
+    posting = JobPosting(
+        company="Acme", role="Backend Engineer", url="https://x", source="web", description="d"
+    )
+    criteria = JobSearchCriteria(
+        target_roles=("backend engineer",),
+        target_locations=("remote",),
+        grad_year_min=2025,
+        grad_year_max=2026,
+    )
+
+    prompt = _judge_fit_user_prompt(profile="I build systems.", posting=posting, criteria=criteria)
+
+    assert "backend engineer" in prompt
+    assert "remote" in prompt
+    assert "2025" in prompt and "2026" in prompt

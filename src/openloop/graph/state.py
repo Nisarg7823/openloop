@@ -27,6 +27,7 @@ from openloop.domain.models import (
 )
 from openloop.providers.llm.base import LLMClient
 from openloop.providers.mail.base import MailProvider
+from openloop.providers.sheets.base import SheetsProvider
 from openloop.store.repository import TrackerRepository
 
 
@@ -56,6 +57,9 @@ class Deps:
     llm: LLMClient
     repo: TrackerRepository
     settings: Settings
+    # None by default: every existing call site that builds Deps without a sheets
+    # provider keeps working unchanged, and sync_discovered is a no-op without one.
+    sheets: SheetsProvider | None = None
 
 
 class GraphNode(Protocol):

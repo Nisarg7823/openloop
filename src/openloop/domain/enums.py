@@ -76,6 +76,7 @@ class LoopKind(StrEnum):
     AWAITING_THEIR_REPLY = "awaiting_their_reply"
     DEADLINE_APPROACHING = "deadline_approaching"
     GOING_COLD = "going_cold"
+    COLD_OUTREACH_READY = "cold_outreach_ready"
 
 
 class ActionKind(StrEnum):
@@ -83,13 +84,27 @@ class ActionKind(StrEnum):
 
     DRAFT_REPLY = "draft_reply"
     DRAFT_FOLLOW_UP = "draft_follow_up"
+    DRAFT_OUTREACH = "draft_outreach"
     ESCALATE_TO_HUMAN = "escalate_to_human"
     MARK_GHOSTED = "mark_ghosted"
     LOG_ONLY = "log_only"
 
     @property
     def needs_draft(self) -> bool:
-        return self in (ActionKind.DRAFT_REPLY, ActionKind.DRAFT_FOLLOW_UP)
+        return self in (
+            ActionKind.DRAFT_REPLY,
+            ActionKind.DRAFT_FOLLOW_UP,
+            ActionKind.DRAFT_OUTREACH,
+        )
+
+
+class Fit(StrEnum):
+    """How well a discovered posting matches the candidate, matching the user's own
+    existing sheet labels/colors exactly."""
+
+    STRONG = "strong"
+    GOOD = "good"
+    CHECK = "check"
 
 
 class Urgency(StrEnum):

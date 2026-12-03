@@ -10,6 +10,7 @@ from openloop.domain.enums import (
     ActionKind,
     Category,
     Disposition,
+    Fit,
     LoopKind,
     Stage,
 )
@@ -19,6 +20,7 @@ from openloop.domain.models import (
     DailyBrief,
     EmailMessage,
     ExecutionResult,
+    JobSearchRow,
     OpenLoop,
     PlannedAction,
     StageChange,
@@ -92,6 +94,7 @@ def test_only_draft_kinds_need_a_draft() -> None:
     assert {k for k in ActionKind if k.needs_draft} == {
         ActionKind.DRAFT_REPLY,
         ActionKind.DRAFT_FOLLOW_UP,
+        ActionKind.DRAFT_OUTREACH,
     }
 
 
@@ -239,3 +242,23 @@ def test_populated_brief_renders_every_section() -> None:
     assert "saved_as_draft" in text
     assert "triage failed for m-9" in text
     assert "Inbox is quiet" not in text
+
+
+def test_action_kind_draft_outreach_needs_draft() -> None:
+    assert ActionKind.DRAFT_OUTREACH.needs_draft is True
+
+
+def test_fit_enum_values_match_sheet_labels() -> None:
+    assert [f.value for f in Fit] == ["strong", "good", "check"]
+
+
+def test_job_search_row_round_trips_fit() -> None:
+    row = JobSearchRow(
+        company="Acme",
+        fit=Fit.STRONG,
+        why_it_fits="matches",
+        source="greenhouse",
+        link="https://example.com/job/1",
+        date_added=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+    assert row.fit is Fit.STRONG

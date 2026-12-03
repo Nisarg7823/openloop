@@ -54,3 +54,31 @@ Role: {role}
 
 {context}
 """
+
+JUDGE_FIT_SYSTEM = """You judge how well one job posting fits a candidate, using their
+full profile below.
+
+Use exactly one of these three labels:
+- strong: a clear match on role and the candidate's stated preferences.
+- good: a reasonable match, but with a notable gap (location, seniority, domain, etc).
+- check: not a clear match, or too little information to tell - a human should look.
+
+`reason` must be one line explaining the label, grounded in the posting and the
+profile. Never invent facts about the candidate beyond what the profile states.
+"""
+
+JUDGE_FIT_USER = """Candidate profile:
+{profile}
+
+Candidate's stated criteria:
+Target roles: {target_roles}
+Target locations: {target_locations}
+Grad year range: {grad_year_range}
+
+Posting:
+Company: {company}
+Role: {role}
+Location: {location}
+
+{description}
+"""

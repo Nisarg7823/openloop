@@ -4,7 +4,15 @@ from __future__ import annotations
 
 from typing import Protocol, runtime_checkable
 
-from openloop.domain.models import Application, DraftBody, EmailMessage, TriageResult
+from openloop.domain.models import (
+    Application,
+    DraftBody,
+    EmailMessage,
+    FitResult,
+    JobPosting,
+    JobSearchCriteria,
+    TriageResult,
+)
 
 
 class LLMError(RuntimeError):
@@ -24,3 +32,7 @@ class LLMClient(Protocol):
         candidate_name: str,
         candidate_pitch: str,
     ) -> DraftBody: ...
+
+    def judge_fit(
+        self, posting: JobPosting, profile: str, criteria: JobSearchCriteria
+    ) -> FitResult: ...
