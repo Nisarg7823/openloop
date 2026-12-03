@@ -11,8 +11,16 @@ from __future__ import annotations
 import re
 from datetime import UTC, date, datetime, time
 
-from openloop.domain.enums import Category, Urgency
-from openloop.domain.models import Application, DraftBody, EmailMessage, TriageResult
+from openloop.domain.enums import Category, Fit, Urgency
+from openloop.domain.models import (
+    Application,
+    DraftBody,
+    EmailMessage,
+    FitResult,
+    JobPosting,
+    JobSearchCriteria,
+    TriageResult,
+)
 
 # Ordered specific-before-generic. First match wins, so a message that could plausibly
 # fit two categories gets the one implying the furthest stage in the funnel.
@@ -299,6 +307,33 @@ class StubLLM:
             rationale = "Reply to inbound message using the three-part outreach structure."
 
         return DraftBody(subject=subject, body=body, rationale=rationale)
+
+    def judge_fit(
+        self, posting: JobPosting, profile: str, criteria: JobSearchCriteria
+    ) -> FitResult:
+        if posting.company.lower() in {c.lower() for c in criteria.avoid_companies}:
+            return FitResult(fit=Fit.CHECK, reason="avoid-listed company")
+
+        role_lower = posting.role.lower()
+        matched_role = next(
+            (role for role in criteria.target_roles if role.lower() in role_lower), None
+        )
+        role_match = matched_role is not None
+
+        location_lower = (posting.location or "").lower()
+        location_match = (
+            not criteria.target_locations
+            or posting.location is None
+            or any(loc.lower() in location_lower for loc in criteria.target_locations)
+        )
+
+        if role_match and location_match:
+            return FitResult(fit=Fit.STRONG, reason=f'matched target role "{matched_role}"')
+        if role_match and not location_match:
+            return FitResult(
+                fit=Fit.GOOD, reason=f'matched target role "{matched_role}", but location differs'
+            )
+        return FitResult(fit=Fit.CHECK, reason="no target-role keyword matched")
 
 
 # --------------------------------------------------------------------------- triage
