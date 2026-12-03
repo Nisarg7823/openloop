@@ -30,15 +30,20 @@ def test_discover_skips_postings_already_in_sheet_by_url() -> None:
     existing_url = "https://boards.greenhouse.io/acmerobotics/jobs/1001"
     deps.sheets.append_row(
         JobSearchRow(
-            company="Acme Robotics", fit=Fit.STRONG, why_it_fits="seen before",
-            source="greenhouse", link=existing_url, date_added=NOW,
+            company="Acme Robotics",
+            fit=Fit.STRONG,
+            why_it_fits="seen before",
+            source="greenhouse",
+            link=existing_url,
+            date_added=NOW,
         )
     )
 
     summary = run_discover(deps, profile="", now=NOW)
 
     assert summary.skipped_duplicate == 1
-    assert existing_url not in {r.link for r in deps.sheets.list_rows() if r.why_it_fits != "seen before"}
+    seen_links = {r.link for r in deps.sheets.list_rows() if r.why_it_fits != "seen before"}
+    assert existing_url not in seen_links
     assert summary.rows_added == 5
 
 

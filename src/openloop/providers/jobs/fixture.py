@@ -34,7 +34,9 @@ class FixtureJobsProvider:
         try:
             data = json.loads(path.read_text())
         except json.JSONDecodeError as exc:
-            raise JobSearchError(f"fixture postings file at {path} is not valid JSON: {exc}") from exc
+            raise JobSearchError(
+                f"fixture postings file at {path} is not valid JSON: {exc}"
+            ) from exc
 
         raw_postings = data.get("postings")
         if not isinstance(raw_postings, list):

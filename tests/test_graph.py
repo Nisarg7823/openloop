@@ -322,8 +322,12 @@ def test_sync_discovered_creates_application_from_sheet_row() -> None:
     deps = Deps(mail=deps.mail, llm=deps.llm, repo=deps.repo, settings=deps.settings, sheets=sheets)
     sheets.append_row(
         JobSearchRow(
-            company="Acme Robotics", fit=Fit.STRONG, why_it_fits="matches",
-            source="greenhouse", link="https://x/1", date_added=NOW,
+            company="Acme Robotics",
+            fit=Fit.STRONG,
+            why_it_fits="matches",
+            source="greenhouse",
+            link="https://x/1",
+            date_added=NOW,
         )
     )
 
@@ -351,8 +355,12 @@ def test_sync_discovered_fills_in_contact_email() -> None:
     deps = Deps(mail=deps.mail, llm=deps.llm, repo=deps.repo, settings=deps.settings, sheets=sheets)
     sheets.append_row(
         JobSearchRow(
-            company="Acme Robotics", fit=Fit.STRONG, why_it_fits="matches",
-            source="greenhouse", link="https://x/1", date_added=NOW,
+            company="Acme Robotics",
+            fit=Fit.STRONG,
+            why_it_fits="matches",
+            source="greenhouse",
+            link="https://x/1",
+            date_added=NOW,
             contact_email="hr@acme.com",
         )
     )
@@ -377,14 +385,22 @@ def test_two_postings_same_company_collapse_to_one_application() -> None:
     deps = Deps(mail=deps.mail, llm=deps.llm, repo=deps.repo, settings=deps.settings, sheets=sheets)
     sheets.append_row(
         JobSearchRow(
-            company="Acme Robotics", fit=Fit.STRONG, why_it_fits="matches",
-            source="greenhouse", link="https://x/1", date_added=NOW,
+            company="Acme Robotics",
+            fit=Fit.STRONG,
+            why_it_fits="matches",
+            source="greenhouse",
+            link="https://x/1",
+            date_added=NOW,
         )
     )
     sheets.append_row(
         JobSearchRow(
-            company="Acme Robotics", fit=Fit.GOOD, why_it_fits="also matches",
-            source="lever", link="https://x/2", date_added=NOW,
+            company="Acme Robotics",
+            fit=Fit.GOOD,
+            why_it_fits="also matches",
+            source="lever",
+            link="https://x/2",
+            date_added=NOW,
         )
     )
 

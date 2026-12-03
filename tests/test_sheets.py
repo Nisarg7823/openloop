@@ -21,8 +21,12 @@ def provider() -> InMemorySheetsProvider:
 
 def test_append_then_list_round_trips(provider: InMemorySheetsProvider) -> None:
     row = JobSearchRow(
-        company="Acme", fit=Fit.GOOD, why_it_fits="x", source="web",
-        link="https://x", date_added=NOW,
+        company="Acme",
+        fit=Fit.GOOD,
+        why_it_fits="x",
+        source="web",
+        link="https://x",
+        date_added=NOW,
     )
     provider.append_row(row)
     assert provider.list_rows() == [row]
@@ -30,12 +34,20 @@ def test_append_then_list_round_trips(provider: InMemorySheetsProvider) -> None:
 
 def test_update_status_changes_only_the_matching_row(provider: InMemorySheetsProvider) -> None:
     row_a = JobSearchRow(
-        company="Acme", fit=Fit.GOOD, why_it_fits="x", source="web",
-        link="https://a", date_added=NOW,
+        company="Acme",
+        fit=Fit.GOOD,
+        why_it_fits="x",
+        source="web",
+        link="https://a",
+        date_added=NOW,
     )
     row_b = JobSearchRow(
-        company="Beta", fit=Fit.STRONG, why_it_fits="y", source="web",
-        link="https://b", date_added=NOW,
+        company="Beta",
+        fit=Fit.STRONG,
+        why_it_fits="y",
+        source="web",
+        link="https://b",
+        date_added=NOW,
     )
     provider.append_row(row_a)
     provider.append_row(row_b)
@@ -49,8 +61,12 @@ def test_update_status_changes_only_the_matching_row(provider: InMemorySheetsPro
 
 def test_update_status_is_a_noop_when_no_row_matches(provider: InMemorySheetsProvider) -> None:
     row = JobSearchRow(
-        company="Acme", fit=Fit.GOOD, why_it_fits="x", source="web",
-        link="https://a", date_added=NOW,
+        company="Acme",
+        fit=Fit.GOOD,
+        why_it_fits="x",
+        source="web",
+        link="https://a",
+        date_added=NOW,
     )
     provider.append_row(row)
     provider.update_status(link="https://missing", status="sent")

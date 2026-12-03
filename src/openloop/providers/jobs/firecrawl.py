@@ -41,9 +41,7 @@ class FirecrawlJobsProvider:
     def __init__(self, api_key: str | None = None) -> None:
         self._api_key = api_key or os.environ.get("FIRECRAWL_API_KEY")
         if not self._api_key:
-            raise JobSearchError(
-                "no FIRECRAWL_API_KEY set in the environment. " + _INSTALL_HINT
-            )
+            raise JobSearchError("no FIRECRAWL_API_KEY set in the environment. " + _INSTALL_HINT)
         self._client_cache: Any = None
 
     def search(self, criteria: JobSearchCriteria) -> list[JobPosting]:

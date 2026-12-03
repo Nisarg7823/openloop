@@ -121,9 +121,9 @@ class GoogleSheetsProvider:
     @staticmethod
     def _to_row(raw: list[str]) -> JobSearchRow:
         padded = [*raw, *([""] * (10 - len(raw)))]
-        company, role, location, fit, why, source, link, date_added, contact_email, status = (
-            padded[:10]
-        )
+        company, role, location, fit, why, source, link, date_added, contact_email, status = padded[
+            :10
+        ]
         return JobSearchRow(
             company=company,
             role=role or None,

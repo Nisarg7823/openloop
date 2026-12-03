@@ -17,9 +17,7 @@ def build_mail_provider(settings: Settings) -> MailProvider:
         # fixture-backed provider, which every test and CI run does.
         from openloop.providers.mail.gmail import GmailProvider
 
-        extra_scopes = (
-            (SHEETS_SCOPE,) if settings.job_search.sheets_provider == "google" else ()
-        )
+        extra_scopes = (SHEETS_SCOPE,) if settings.job_search.sheets_provider == "google" else ()
         return GmailProvider(
             settings.mail.credentials_path,
             settings.mail.token_path,

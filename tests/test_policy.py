@@ -420,9 +420,7 @@ def test_redact_leaves_ordinary_text_untouched() -> None:
 
 
 def test_cold_outreach_ready_fires_when_contact_is_filled() -> None:
-    app = _app(
-        stage=Stage.DISCOVERED, source="job-search", last_contact_address="hr@acme.com"
-    )
+    app = _app(stage=Stage.DISCOVERED, source="job-search", last_contact_address="hr@acme.com")
     loops = detect_loops([app], CADENCE, NOW)
     assert loops[0].kind is LoopKind.COLD_OUTREACH_READY
 

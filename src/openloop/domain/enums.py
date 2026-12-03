@@ -91,7 +91,11 @@ class ActionKind(StrEnum):
 
     @property
     def needs_draft(self) -> bool:
-        return self in (ActionKind.DRAFT_REPLY, ActionKind.DRAFT_FOLLOW_UP, ActionKind.DRAFT_OUTREACH)
+        return self in (
+            ActionKind.DRAFT_REPLY,
+            ActionKind.DRAFT_FOLLOW_UP,
+            ActionKind.DRAFT_OUTREACH,
+        )
 
 
 class Fit(StrEnum):
