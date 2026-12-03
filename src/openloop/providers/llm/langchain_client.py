@@ -33,6 +33,28 @@ from openloop.providers.llm.prompts import (
 )
 
 
+def _avoid_listed(posting: JobPosting, criteria: JobSearchCriteria) -> bool:
+    return posting.company.lower() in {c.lower() for c in criteria.avoid_companies}
+
+
+def _judge_fit_user_prompt(
+    *, profile: str, posting: JobPosting, criteria: JobSearchCriteria
+) -> str:
+    grad_year_range = "unspecified"
+    if criteria.grad_year_min is not None or criteria.grad_year_max is not None:
+        grad_year_range = f"{criteria.grad_year_min or '-'} to {criteria.grad_year_max or '-'}"
+    return JUDGE_FIT_USER.format(
+        profile=profile or "(not provided)",
+        target_roles=", ".join(criteria.target_roles) or "unspecified",
+        target_locations=", ".join(criteria.target_locations) or "unspecified",
+        grad_year_range=grad_year_range,
+        company=posting.company,
+        role=posting.role,
+        location=posting.location or "unspecified",
+        description=posting.description,
+    )
+
+
 class LangChainLLM:
     def __init__(self, settings: LLMSettings) -> None:
         from langchain.chat_models import init_chat_model
@@ -117,18 +139,12 @@ class LangChainLLM:
     def judge_fit(
         self, posting: JobPosting, profile: str, criteria: JobSearchCriteria
     ) -> FitResult:
+        if _avoid_listed(posting, criteria):
+            return FitResult(fit=Fit.CHECK, reason="avoid-listed company")
+
         prompt = [
             ("system", JUDGE_FIT_SYSTEM),
-            (
-                "user",
-                JUDGE_FIT_USER.format(
-                    profile=profile or "(not provided)",
-                    company=posting.company,
-                    role=posting.role,
-                    location=posting.location or "unspecified",
-                    description=posting.description,
-                ),
-            ),
+            ("user", _judge_fit_user_prompt(profile=profile, posting=posting, criteria=criteria)),
         ]
         try:
             result = self._fit_model.invoke(prompt)

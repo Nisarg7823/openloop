@@ -3,7 +3,9 @@
 Both providers request their scopes in the *same* consent screen and cache to the
 *same* token file, so a user who has already connected Gmail never sees a second
 sign-in just because Sheets access was turned on - they just get re-prompted once,
-for the combined scope list, the next time the cached token needs refreshing.
+for the combined scope list, the next time ``build_credentials`` runs (not merely
+when the cached token expires: a cached token missing a now-requested scope is
+dropped immediately, since google-auth's own ``.valid`` never checks scope).
 
 Imports are deferred into the function: importing this module must not require the
 ``gmail`` extra.
@@ -26,6 +28,11 @@ def build_credentials(credentials_path: Path, token_path: Path, scopes: list[str
     creds = None
     if token_path.is_file():
         creds = Credentials.from_authorized_user_file(str(token_path), scopes)
+        if creds and not creds.has_scopes(scopes):
+            # A cached token for a narrower scope set (e.g. Gmail-only, before Sheets
+            # was turned on) is silently accepted by google-auth: .valid only checks
+            # expiry, never scope. Drop it so the flow below re-prompts for consent.
+            creds = None
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
             creds.refresh(Request())

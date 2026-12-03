@@ -171,6 +171,23 @@ class TrackerRepository:
             if detail is not None:
                 row.detail = detail
 
+    def latest_disposition(self, application_key: str, kind: ActionKind) -> Disposition | None:
+        """The most recent logged disposition for one application/kind pair - lets a
+        caller tell a real send apart from a dry-run draft, which ``last_outbound_at``
+        alone cannot (both set it).
+        """
+        with self._session() as session:
+            row = session.scalars(
+                select(ActionLogRow)
+                .where(
+                    ActionLogRow.application_key == application_key,
+                    ActionLogRow.kind == kind.value,
+                )
+                .order_by(ActionLogRow.created_at.desc())
+                .limit(1)
+            ).first()
+            return Disposition(row.disposition) if row and row.disposition else None
+
     def recent_actions(self, limit: int = 20) -> list[ActionRecord]:
         with self._session() as session:
             rows = session.scalars(

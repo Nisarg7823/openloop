@@ -24,10 +24,15 @@ It does not:
    no key.
 2. **Google Sheets consent.** Set `OPENLOOP_JOB_SEARCH__SHEETS_PROVIDER=google` and
    `OPENLOOP_JOB_SEARCH__SPREADSHEET_ID` to your sheet's id. This reuses your existing
-   Gmail OAuth token file: the next time it needs refreshing, you'll be asked to
-   consent once more, to a scope list that now includes Sheets - **one sign-in**, not a
-   second one. Nothing changes if you don't use Gmail at all; Sheets access is
-   requested on its own in that case.
+   Gmail OAuth token file: the next time you run `openloop`, you'll be asked to consent
+   once more, to a scope list that now includes Sheets - **one sign-in**, not a second
+   one. Nothing changes if you don't use Gmail at all; Sheets access is requested on
+   its own in that case.
+
+   Before the first `discover`, create the tab named `SHEET_TAB_NAME` (default `Job
+   Search Tracker`) and give it a header row, since `discover`/`run` always read and
+   write starting at row 2: `Company | Role | Location | Fit | Why it fits | Source |
+   Link | Date Added | Contact Email | Status`.
 3. **Candidate profile.** Write a free-form markdown file about yourself - what you
    build, what you're looking for, anything the fit judgment should know - and point
    `OPENLOOP_JOB_SEARCH__PROFILE_PATH` at it. The default, `candidate-profile.md`, is

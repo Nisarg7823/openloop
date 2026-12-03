@@ -81,3 +81,124 @@ def test_both_sheets_adapters_satisfy_protocol() -> None:
         ),
         SheetsProvider,
     )
+
+
+def test_google_sheets_provider_requests_only_the_sheets_scope_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
+    monkeypatch.setattr(
+        "openloop.providers.sheets.google.build_credentials",
+        lambda creds_path, token_path, scopes: captured.setdefault("scopes", scopes) and None,
+    )
+    monkeypatch.setattr("googleapiclient.discovery.build", lambda *args, **kwargs: object())
+
+    provider = GoogleSheetsProvider(
+        Path(".secrets/credentials.json"), Path(".secrets/token.json"), "sheet-id", "tab"
+    )
+    provider._service()
+
+    from openloop.providers.google_auth import GMAIL_SCOPE, SHEETS_SCOPE
+
+    assert captured["scopes"] == [SHEETS_SCOPE]
+    assert GMAIL_SCOPE not in captured["scopes"]  # type: ignore[operator]
+
+
+def test_google_sheets_provider_also_requests_gmail_scope_when_asked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
+    monkeypatch.setattr(
+        "openloop.providers.sheets.google.build_credentials",
+        lambda creds_path, token_path, scopes: captured.setdefault("scopes", scopes) and None,
+    )
+    monkeypatch.setattr("googleapiclient.discovery.build", lambda *args, **kwargs: object())
+
+    from openloop.providers.google_auth import GMAIL_SCOPE, SHEETS_SCOPE
+
+    provider = GoogleSheetsProvider(
+        Path(".secrets/credentials.json"),
+        Path(".secrets/token.json"),
+        "sheet-id",
+        "tab",
+        extra_scopes=(GMAIL_SCOPE,),
+    )
+    provider._service()
+
+    assert set(captured["scopes"]) == {SHEETS_SCOPE, GMAIL_SCOPE}  # type: ignore[arg-type]
+
+
+class _FakeValues:
+    def __init__(self, rows: list[list[str]], *, raise_on_get: Exception | None = None) -> None:
+        self._rows = rows
+        self._raise_on_get = raise_on_get
+
+    def get(self, **kwargs: object) -> _FakeValues:
+        if self._raise_on_get:
+            raise self._raise_on_get
+        return self
+
+    def execute(self) -> dict[str, object]:
+        return {"values": self._rows}
+
+
+class _FakeSpreadsheets:
+    def __init__(self, values: _FakeValues) -> None:
+        self._values = values
+
+    def values(self) -> _FakeValues:
+        return self._values
+
+
+class _FakeService:
+    def __init__(self, values: _FakeValues) -> None:
+        self._values = values
+
+    def spreadsheets(self) -> _FakeSpreadsheets:
+        return _FakeSpreadsheets(self._values)
+
+
+def _row_of(*, fit: str = "strong", link: str = "https://x") -> list[str]:
+    return ["Acme", "Eng", "Remote", fit, "why", "web", link, NOW.isoformat(), "", "new"]
+
+
+def _provider_with(monkeypatch: pytest.MonkeyPatch, service: _FakeService) -> GoogleSheetsProvider:
+    monkeypatch.setattr(
+        "openloop.providers.sheets.google.build_credentials", lambda *a, **k: object()
+    )
+    monkeypatch.setattr("googleapiclient.discovery.build", lambda *a, **k: service)
+    return GoogleSheetsProvider(
+        Path(".secrets/credentials.json"), Path(".secrets/token.json"), "sheet-id", "tab"
+    )
+
+
+def test_list_rows_parses_fit_case_insensitively(monkeypatch: pytest.MonkeyPatch) -> None:
+    service = _FakeService(_FakeValues([_row_of(fit="Strong")]))
+    provider = _provider_with(monkeypatch, service)
+
+    rows = provider.list_rows()
+
+    assert rows[0].fit is Fit.STRONG
+
+
+def test_list_rows_skips_a_row_with_an_unparseable_fit(monkeypatch: pytest.MonkeyPatch) -> None:
+    service = _FakeService(_FakeValues([_row_of(fit="not-a-fit"), _row_of(fit="Good")]))
+    provider = _provider_with(monkeypatch, service)
+
+    rows = provider.list_rows()
+
+    assert len(rows) == 1
+    assert rows[0].fit is Fit.GOOD
+
+
+def test_list_rows_wraps_an_http_error_as_a_sheets_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    from googleapiclient.errors import HttpError
+
+    error = HttpError(resp=type("Resp", (), {"status": 404, "reason": "not found"})(), content=b"")
+    service = _FakeService(_FakeValues([], raise_on_get=error))
+    provider = _provider_with(monkeypatch, service)
+
+    from openloop.providers.sheets.base import SheetsError
+
+    with pytest.raises(SheetsError):
+        provider.list_rows()

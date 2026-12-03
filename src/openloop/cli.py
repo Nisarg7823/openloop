@@ -60,7 +60,8 @@ def _build_deps(settings: Settings | None = None) -> Deps:
     repo = TrackerRepository.from_url(settings.database_url)
     mail = build_mail_provider(settings)
     llm = build_llm_client(settings)
-    return Deps(mail=mail, llm=llm, repo=repo, settings=settings)
+    sheets = build_sheets_provider(settings)
+    return Deps(mail=mail, llm=llm, repo=repo, settings=settings, sheets=sheets)
 
 
 def _init_state(run_id: str, now: datetime) -> GraphState:

@@ -276,3 +276,33 @@ def test_judge_fit_with_no_location_criteria_treats_location_as_matched() -> Non
 
 def test_both_llm_clients_satisfy_protocol_with_judge_fit() -> None:
     assert isinstance(STUB, LLMClient)
+
+
+def test_real_judge_fit_avoid_listed_company_short_circuits_without_calling_the_model() -> None:
+    from openloop.providers.llm.langchain_client import _avoid_listed
+
+    posting = JobPosting(company="Bad Co", role="Engineer", url="https://x", source="web")
+    criteria = JobSearchCriteria(avoid_companies=("Bad Co",))
+
+    assert _avoid_listed(posting, criteria) is True
+    assert _avoid_listed(posting, JobSearchCriteria()) is False
+
+
+def test_real_judge_fit_prompt_includes_the_structured_criteria() -> None:
+    from openloop.providers.llm.langchain_client import _judge_fit_user_prompt
+
+    posting = JobPosting(
+        company="Acme", role="Backend Engineer", url="https://x", source="web", description="d"
+    )
+    criteria = JobSearchCriteria(
+        target_roles=("backend engineer",),
+        target_locations=("remote",),
+        grad_year_min=2025,
+        grad_year_max=2026,
+    )
+
+    prompt = _judge_fit_user_prompt(profile="I build systems.", posting=posting, criteria=criteria)
+
+    assert "backend engineer" in prompt
+    assert "remote" in prompt
+    assert "2025" in prompt and "2026" in prompt

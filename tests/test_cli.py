@@ -5,7 +5,9 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from openloop.cli import app
+from openloop.cli import _build_deps, app
+from openloop.config import Settings
+from openloop.providers.sheets.fixture import InMemorySheetsProvider
 
 FIXTURE_PATH = Path(__file__).parent.parent / "fixtures" / "inbox.json"
 JOB_POSTINGS_PATH = Path(__file__).parent.parent / "fixtures" / "job_postings.json"
@@ -166,3 +168,13 @@ def test_discover_command_reports_a_summary_with_fixture_providers(tmp_path: Pat
     assert result.exit_code == 0
     assert "Found 6 postings" in result.stdout
     assert "added 6" in result.stdout
+
+
+def test_build_deps_wires_a_sheets_provider(tmp_path: Path) -> None:
+    settings = Settings(
+        _env_file=None,
+        database_url=f"sqlite:///{tmp_path / 'openloop.db'}",
+        mail={"fixture_path": FIXTURE_PATH},
+    )
+    deps = _build_deps(settings)
+    assert isinstance(deps.sheets, InMemorySheetsProvider)

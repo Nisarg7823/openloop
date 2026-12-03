@@ -70,6 +70,11 @@ profile. Never invent facts about the candidate beyond what the profile states.
 JUDGE_FIT_USER = """Candidate profile:
 {profile}
 
+Candidate's stated criteria:
+Target roles: {target_roles}
+Target locations: {target_locations}
+Grad year range: {grad_year_range}
+
 Posting:
 Company: {company}
 Role: {role}
