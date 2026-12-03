@@ -27,7 +27,12 @@ def build_credentials(credentials_path: Path, token_path: Path, scopes: list[str
 
     creds = None
     if token_path.is_file():
-        creds = Credentials.from_authorized_user_file(str(token_path), scopes)
+        # Deliberately NOT `from_authorized_user_file(path, scopes)`: passing scopes
+        # there makes google-auth overwrite creds.scopes with what we *asked* for,
+        # not what the token file actually has - so a later has_scopes(scopes) check
+        # would always pass vacuously. Leaving scopes unset preserves the file's own
+        # recorded scopes, which is what we need to compare honestly below.
+        creds = Credentials.from_authorized_user_file(str(token_path))
         if creds and not creds.has_scopes(scopes):
             # A cached token for a narrower scope set (e.g. Gmail-only, before Sheets
             # was turned on) is silently accepted by google-auth: .valid only checks

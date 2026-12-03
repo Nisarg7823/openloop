@@ -41,7 +41,7 @@ def test_build_credentials_reuses_a_cached_token_that_already_has_the_scope(
     stale = _StaleCreds(granted_scopes=[GMAIL_SCOPE, SHEETS_SCOPE])
     monkeypatch.setattr(
         "google.oauth2.credentials.Credentials.from_authorized_user_file",
-        lambda path, scopes: stale,
+        lambda path: stale,
     )
 
     creds = build_credentials(tmp_path / "credentials.json", token_path, [GMAIL_SCOPE])
@@ -59,8 +59,40 @@ def test_build_credentials_reprompts_when_the_cached_token_lacks_a_requested_sco
 
     monkeypatch.setattr(
         "google.oauth2.credentials.Credentials.from_authorized_user_file",
-        lambda path, scopes: _StaleCreds(granted_scopes=[GMAIL_SCOPE]),
+        lambda path: _StaleCreds(granted_scopes=[GMAIL_SCOPE]),
     )
+    monkeypatch.setattr("google_auth_oauthlib.flow.InstalledAppFlow", _FakeFlow)
+
+    creds = build_credentials(creds_path, token_path, [GMAIL_SCOPE, SHEETS_SCOPE])
+
+    assert isinstance(creds, _FreshCreds)
+
+
+def test_build_credentials_reprompts_against_a_real_cached_token_missing_a_scope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression test for a real bug: ``Credentials.from_authorized_user_file(path,
+    scopes)`` silently overwrites ``creds.scopes`` with the *requested* ``scopes``
+    argument, not what the token file actually has - so ``has_scopes()`` always passes
+    vacuously when ``scopes`` is passed through to it. This test uses the real
+    ``Credentials`` class (only the network-touching ``InstalledAppFlow`` is faked) so
+    that bug can't hide behind a fake credentials object again.
+    """
+    import json
+
+    token_path = tmp_path / "token.json"
+    token_path.write_text(
+        json.dumps(
+            {
+                "refresh_token": "refresh-token",
+                "client_id": "client-id",
+                "client_secret": "client-secret",
+                "scopes": [GMAIL_SCOPE],  # never actually granted Sheets
+            }
+        )
+    )
+    creds_path = tmp_path / "credentials.json"
+    creds_path.write_text("{}")
     monkeypatch.setattr("google_auth_oauthlib.flow.InstalledAppFlow", _FakeFlow)
 
     creds = build_credentials(creds_path, token_path, [GMAIL_SCOPE, SHEETS_SCOPE])
