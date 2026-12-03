@@ -12,6 +12,7 @@ roles/locations/companies are turned into site-scoped web search queries instead
 from __future__ import annotations
 
 import os
+import time
 from typing import Any
 
 from openloop.domain.models import JobPosting, JobSearchCriteria
@@ -21,6 +22,9 @@ _INSTALL_HINT = (
     "Firecrawl support needs the 'firecrawl' extra: pip install -e '.[firecrawl]' "
     "(or set OPENLOOP_JOB_SEARCH__JOBS_PROVIDER=fixture)."
 )
+
+_MAX_RATE_LIMIT_RETRIES = 3
+_RATE_LIMIT_BACKOFF_SECONDS = 15
 
 # Greenhouse/Lever/Ashby-hosted boards plus general web search - never LinkedIn.
 _BOARD_DOMAINS = (
@@ -52,10 +56,7 @@ class FirecrawlJobsProvider:
         seen_urls: set[str] = set()
 
         for query, kwargs in self._queries(criteria):
-            try:
-                result = client.search(query, sources=["web"], limit=10, **kwargs)
-            except Exception as exc:
-                raise JobSearchError(f"Firecrawl search failed for {query!r}: {exc}") from exc
+            result = self._search_with_retry(client, query, kwargs)
 
             for hit in result.web or []:
                 if hit.url in seen_urls:
@@ -66,6 +67,24 @@ class FirecrawlJobsProvider:
         return postings
 
     # ------------------------------------------------------------------- internals
+
+    @staticmethod
+    def _search_with_retry(client: Any, query: str, kwargs: dict[str, list[str]]) -> Any:
+        from firecrawl.v2.utils.error_handler import RateLimitError
+
+        for attempt in range(_MAX_RATE_LIMIT_RETRIES + 1):
+            try:
+                return client.search(query, sources=["web"], limit=10, **kwargs)
+            except RateLimitError as exc:
+                if attempt == _MAX_RATE_LIMIT_RETRIES:
+                    raise JobSearchError(
+                        f"Firecrawl search failed for {query!r}: rate limit exceeded "
+                        f"after {_MAX_RATE_LIMIT_RETRIES} retries: {exc}"
+                    ) from exc
+                time.sleep(_RATE_LIMIT_BACKOFF_SECONDS)
+            except Exception as exc:
+                raise JobSearchError(f"Firecrawl search failed for {query!r}: {exc}") from exc
+        raise AssertionError("unreachable")  # loop always returns or raises
 
     def _client(self) -> Any:
         if self._client_cache is not None:
@@ -87,16 +106,21 @@ class FirecrawlJobsProvider:
         board_kwargs: dict[str, list[str]] = {"include_domains": list(_BOARD_DOMAINS)}
         general_kwargs: dict[str, list[str]] = {"exclude_domains": list(_EXCLUDED_DOMAINS)}
 
+        # One query per role, with every target location folded into a single OR
+        # clause rather than crossed with each role - N roles x M locations must
+        # produce O(N) queries, never O(N*M): a real run with 5 roles and 6
+        # locations once issued 60 Firecrawl calls and blew through the account's
+        # per-minute rate limit.
+        location_filter = " OR ".join(criteria.target_locations)
         roles = criteria.target_roles or ("",)
-        locations = criteria.target_locations or ("",)
         queries: list[tuple[str, dict[str, list[str]]]] = []
         for role in roles:
-            for location in locations:
-                text = " ".join(p for p in (role, location) if p)
-                if not text:
-                    continue
-                queries.append((text, board_kwargs))
-                queries.append((text, general_kwargs))
+            location_clause = f"({location_filter})" if location_filter else ""
+            text = " ".join(p for p in (role, location_clause) if p)
+            if not text:
+                continue
+            queries.append((text, board_kwargs))
+            queries.append((text, general_kwargs))
         for company in criteria.target_companies:
             text = f"{company} careers"
             queries.append((text, board_kwargs))
