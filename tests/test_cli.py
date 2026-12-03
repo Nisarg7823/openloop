@@ -8,6 +8,7 @@ from typer.testing import CliRunner
 from openloop.cli import app
 
 FIXTURE_PATH = Path(__file__).parent.parent / "fixtures" / "inbox.json"
+JOB_POSTINGS_PATH = Path(__file__).parent.parent / "fixtures" / "job_postings.json"
 runner = CliRunner()
 
 
@@ -143,3 +144,25 @@ def test_review_resumes_the_paused_run(tmp_path: Path) -> None:
     # The run is no longer paused - brief now reflects a finished run.
     brief_result = runner.invoke(app, ["brief"], env=env)
     assert brief_result.exit_code == 0
+
+
+def test_discover_command_fails_cleanly_with_no_profile_file(tmp_path: Path) -> None:
+    env = _env(tmp_path)
+    env["OPENLOOP_JOB_SEARCH__PROFILE_PATH"] = str(tmp_path / "missing-profile.md")
+    result = runner.invoke(app, ["discover"], env=env)
+    assert result.exit_code == 1
+    assert "missing-profile.md" in result.stdout
+
+
+def test_discover_command_reports_a_summary_with_fixture_providers(tmp_path: Path) -> None:
+    profile_path = tmp_path / "candidate-profile.md"
+    profile_path.write_text("I build backend systems.\n")
+    env = _env(tmp_path)
+    env["OPENLOOP_JOB_SEARCH__PROFILE_PATH"] = str(profile_path)
+    env["OPENLOOP_JOB_SEARCH__FIXTURE_POSTINGS_PATH"] = str(JOB_POSTINGS_PATH)
+
+    result = runner.invoke(app, ["discover"], env=env)
+
+    assert result.exit_code == 0
+    assert "Found 6 postings" in result.stdout
+    assert "added 6" in result.stdout

@@ -24,14 +24,17 @@ from rich.table import Table
 
 from openloop import __version__
 from openloop.config import Settings, get_settings
+from openloop.discover import DiscoverDeps, run_discover
 from openloop.domain.enums import Category, Stage
 from openloop.domain.models import Application, TriageResult
 from openloop.graph.builder import build_graph
 from openloop.graph.checkpointer import sqlite_checkpointer
 from openloop.graph.state import Deps, GraphState
 from openloop.policy.cadence import detect_loops, plan_action
+from openloop.providers.jobs import build_jobs_provider
 from openloop.providers.llm import build_llm_client
 from openloop.providers.mail import build_mail_provider
+from openloop.providers.sheets import build_sheets_provider
 from openloop.store.repository import TrackerRepository
 
 app = typer.Typer(
@@ -275,6 +278,33 @@ def brief() -> None:
         console.print("[yellow]No finished run yet. Run `openloop run` first.[/yellow]")
         raise typer.Exit(1)
     console.print(text)
+
+
+@app.command()
+def discover() -> None:
+    """Search job sources, judge fit, and record matches in the Job Search Tracker
+    sheet. Never touches the database - `openloop run` picks up matches from there.
+    """
+    settings = get_settings(reload=True)
+    profile_path = settings.job_search.profile_path
+    if not profile_path.is_file():
+        console.print(
+            f"[red]No candidate profile at {profile_path}.[/red] "
+            "Set OPENLOOP_JOB_SEARCH__PROFILE_PATH to a real file first."
+        )
+        raise typer.Exit(1)
+
+    deps = DiscoverDeps(
+        jobs=build_jobs_provider(settings),
+        sheets=build_sheets_provider(settings),
+        llm=build_llm_client(settings),
+        settings=settings,
+    )
+    summary = run_discover(deps, profile_path.read_text(), datetime.now(UTC))
+    console.print(
+        f"Found {summary.postings_found} postings, added {summary.rows_added} new rows "
+        f"({summary.skipped_duplicate} duplicate, {summary.skipped_cap} over cap)."
+    )
 
 
 @app.command(name="log")
