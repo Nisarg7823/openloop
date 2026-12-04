@@ -157,3 +157,65 @@ def test_firecrawl_parses_company_from_greenhouse_board_url(
     assert postings
     assert all(p.company.lower() != "boards.greenhouse.io" for p in postings)
     assert any("acmerobotics" in p.company.lower() for p in postings)
+
+
+def test_firecrawl_does_not_cross_multiply_roles_and_locations(
+    fake_firecrawl_client: _FakeFirecrawlClient,
+) -> None:
+    """Regression test: with N roles and M locations, the query count must grow with
+    N (and M only as extra context folded into each role's query), never with N*M -
+    a real run with 5 roles and 6 locations once issued 60 Firecrawl calls in a
+    single `discover`, blowing through the account's per-minute rate limit.
+    """
+    from openloop.providers.jobs.firecrawl import FirecrawlJobsProvider
+
+    criteria = JobSearchCriteria(
+        target_roles=("a", "b", "c", "d", "e"),
+        target_locations=("v", "w", "x", "y", "z", "q"),
+    )
+    FirecrawlJobsProvider().search(criteria)
+
+    # 2 query "flavors" (board-scoped, general) per role - never per role*location.
+    assert len(fake_firecrawl_client.calls) == len(criteria.target_roles) * 2
+
+
+def test_firecrawl_retries_once_after_a_rate_limit_error(
+    fake_firecrawl_client: _FakeFirecrawlClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from firecrawl.v2.utils.error_handler import RateLimitError
+
+    from openloop.providers.jobs.firecrawl import FirecrawlJobsProvider
+
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    attempts = {"n": 0}
+
+    def flaky_search(query: str, **kwargs: object) -> _FakeResult:
+        attempts["n"] += 1
+        if attempts["n"] == 1:
+            raise RateLimitError("rate limited", 429)
+        return _FakeResult([])
+
+    fake_firecrawl_client.search = flaky_search  # type: ignore[method-assign]
+
+    postings = FirecrawlJobsProvider().search(JobSearchCriteria(target_roles=("backend",)))
+
+    assert postings == []
+    assert attempts["n"] >= 2
+
+
+def test_firecrawl_gives_up_after_repeated_rate_limit_errors(
+    fake_firecrawl_client: _FakeFirecrawlClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from firecrawl.v2.utils.error_handler import RateLimitError
+
+    from openloop.providers.jobs.firecrawl import FirecrawlJobsProvider
+
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+
+    def always_limited(query: str, **kwargs: object) -> _FakeResult:
+        raise RateLimitError("rate limited", 429)
+
+    fake_firecrawl_client.search = always_limited  # type: ignore[method-assign]
+
+    with pytest.raises(JobSearchError):
+        FirecrawlJobsProvider().search(JobSearchCriteria(target_roles=("backend",)))
