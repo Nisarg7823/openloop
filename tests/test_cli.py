@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -168,6 +169,31 @@ def test_discover_command_reports_a_summary_with_fixture_providers(tmp_path: Pat
     assert result.exit_code == 0
     assert "Found 6 postings" in result.stdout
     assert "added 6" in result.stdout
+
+
+def test_outreach_command_drafts_without_touching_mail(tmp_path: Path) -> None:
+    from openloop.domain.enums import Stage
+    from openloop.domain.models import Application
+    from openloop.store.repository import TrackerRepository
+
+    env = _env(tmp_path)
+    repo = TrackerRepository.from_url(env["OPENLOOP_DATABASE_URL"])
+    repo.upsert(
+        Application(
+            key="co:acme-robotics",
+            company="Acme Robotics",
+            role="Backend Engineer",
+            stage=Stage.DISCOVERED,
+            source="job-search",
+            first_seen_at=datetime.now(UTC),
+            last_contact_address="hr@acme.com",
+        )
+    )
+
+    result = runner.invoke(app, ["outreach", "--yes"], env=env)
+
+    assert result.exit_code == 0
+    assert "Messages processed: 0" in result.stdout
 
 
 def test_build_deps_wires_a_sheets_provider(tmp_path: Path) -> None:

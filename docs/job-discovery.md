@@ -74,6 +74,13 @@ It does not:
    application, deliberately: if that company's recruiter later emails you back, it
    lands on the same thread - an existing, accepted limitation also true on the inbox
    side today.
+
+   If all you want is to draft outreach for contacts you just added - without
+   re-checking mail or spending a triage LLM call on messages that have nothing to do
+   with this - run `openloop outreach` instead. It still syncs the sheet first, but
+   skips `ingest`/`triage`/`reconcile` entirely and only acts on cold-outreach-ready
+   applications; reply/follow-up/ghost loops stay `openloop run`'s job. Same review
+   gate either way.
 4. A tracked, contact-filled posting that hasn't been emailed yet surfaces as a normal
    open loop and drafts cold outreach through the *same* review/approve/edit/reject/
    defer gate, and the same `dry_run` safety, that every other draft already goes

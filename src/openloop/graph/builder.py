@@ -32,6 +32,11 @@ def _has_draftable_actions(state: GraphState) -> str:
     return "report"
 
 
+def _route_after_sync(state: GraphState) -> str:
+    # outreach_only skips mail entirely: no ingest, no triage LLM calls, no reconcile.
+    return "loops" if state["outreach_only"] else "ingest"
+
+
 def build_graph(
     deps: Deps, checkpointer: BaseCheckpointSaver[str] | None = None
 ) -> CompiledStateGraph[GraphState, None, GraphState, GraphState]:
@@ -49,7 +54,9 @@ def build_graph(
     graph.add_node("report", make_report_node(deps))
 
     graph.add_edge(START, "sync_discovered")
-    graph.add_edge("sync_discovered", "ingest")
+    graph.add_conditional_edges(
+        "sync_discovered", _route_after_sync, {"ingest": "ingest", "loops": "loops"}
+    )
     graph.add_edge("ingest", "triage")
     graph.add_edge("triage", "reconcile")
     graph.add_edge("reconcile", "loops")

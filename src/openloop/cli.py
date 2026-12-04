@@ -64,11 +64,12 @@ def _build_deps(settings: Settings | None = None) -> Deps:
     return Deps(mail=mail, llm=llm, repo=repo, settings=settings, sheets=sheets)
 
 
-def _init_state(run_id: str, now: datetime) -> GraphState:
+def _init_state(run_id: str, now: datetime, *, outreach_only: bool = False) -> GraphState:
     return {
         "run_id": run_id,
         "now": now,
         "since": now,
+        "outreach_only": outreach_only,
         "raw_messages": [],
         "triaged": [],
         "applications_touched": [],
@@ -140,24 +141,7 @@ def init() -> None:
         console.print(f"[yellow]No {example_path} found - skipped creating {env_path}.[/yellow]")
 
 
-@app.command()
-def run(
-    once: bool = typer.Option(
-        False,
-        "--once",
-        help="Start a fresh run even if a previous one is still awaiting review "
-        "(normally you'd run `openloop review` for that one first).",
-    ),
-    yes: bool = typer.Option(
-        False,
-        "--yes",
-        help="Auto-approve every draft. Only works when dry_run is true - "
-        "there is deliberately no flag that both skips approval and sends real mail.",
-    ),
-) -> None:
-    """Run the agent once: ingest, triage, plan, and - if anything needs your review -
-    pause for approval before anything goes out.
-    """
+def _run_graph(*, outreach_only: bool, once: bool, yes: bool, run_prefix: str) -> None:
     deps = _build_deps()
 
     if yes and not deps.settings.dry_run:
@@ -176,19 +160,60 @@ def run(
         )
         raise typer.Exit(1)
 
-    run_id = f"run-{int(time.time())}-{uuid.uuid4().hex[:8]}"
+    run_id = f"{run_prefix}-{int(time.time())}-{uuid.uuid4().hex[:8]}"
     now = datetime.now(UTC)
 
     with sqlite_checkpointer(deps.settings.checkpoint_path) as checkpointer:
         graph = build_graph(deps, checkpointer)
         config: RunnableConfig = {"configurable": {"thread_id": run_id}}
-        result = graph.invoke(_init_state(run_id, now), config)
+        result = graph.invoke(_init_state(run_id, now, outreach_only=outreach_only), config)
 
         if "__interrupt__" in result:
             payload = result["__interrupt__"][0].value
             result = _resolve_interrupt(graph, config, payload, auto_approve=yes)
 
         _print_brief(result)
+
+
+@app.command()
+def run(
+    once: bool = typer.Option(
+        False,
+        "--once",
+        help="Start a fresh run even if a previous one is still awaiting review "
+        "(normally you'd run `openloop review` for that one first).",
+    ),
+    yes: bool = typer.Option(
+        False,
+        "--yes",
+        help="Auto-approve every draft. Only works when dry_run is true - "
+        "there is deliberately no flag that both skips approval and sends real mail.",
+    ),
+) -> None:
+    """Run the agent once: ingest, triage, plan, and - if anything needs your review -
+    pause for approval before anything goes out.
+    """
+    _run_graph(outreach_only=False, once=once, yes=yes, run_prefix="run")
+
+
+@app.command()
+def outreach(
+    once: bool = typer.Option(
+        False,
+        "--once",
+        help="Start a fresh run even if a previous one is still awaiting review.",
+    ),
+    yes: bool = typer.Option(
+        False,
+        "--yes",
+        help="Auto-approve every draft. Only works when dry_run is true.",
+    ),
+) -> None:
+    """Draft cold outreach for contacts you've just filled in on the Job Search
+    Tracker sheet - skips checking mail entirely (no ingest, no triage LLM calls),
+    and only acts on cold-outreach-ready applications, never reply/follow-up loops.
+    """
+    _run_graph(outreach_only=True, once=once, yes=yes, run_prefix="outreach")
 
 
 @app.command()

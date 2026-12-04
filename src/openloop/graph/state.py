@@ -35,6 +35,10 @@ class GraphState(TypedDict):
     run_id: str
     now: datetime
     since: datetime
+    # True for `openloop outreach`: skip ingest/triage/reconcile entirely (no mail
+    # check, no triage LLM calls) and only act on cold-outreach-ready loops - for
+    # drafting outreach to contacts just added to the sheet, without re-checking mail.
+    outreach_only: bool
     raw_messages: list[EmailMessage]
     triaged: list[TriagedMessage]
     applications_touched: list[str]
