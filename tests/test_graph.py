@@ -26,11 +26,12 @@ FIXTURE_PATH = Path(__file__).parent.parent / "fixtures" / "inbox.json"
 NOW = datetime(2026, 12, 2, 9, 0, tzinfo=UTC)
 
 
-def _init_state(run_id: str, now: datetime = NOW) -> GraphState:
+def _init_state(run_id: str, now: datetime = NOW, outreach_only: bool = False) -> GraphState:
     return {
         "run_id": run_id,
         "now": now,
         "since": now,
+        "outreach_only": outreach_only,
         "raw_messages": [],
         "triaged": [],
         "applications_touched": [],
@@ -66,9 +67,10 @@ def _run_to_interrupt(
     graph: CompiledStateGraph[GraphState, None, GraphState, GraphState],
     run_id: str,
     now: datetime = NOW,
+    outreach_only: bool = False,
 ) -> tuple[dict[str, Any], RunnableConfig]:
     config: RunnableConfig = {"configurable": {"thread_id": run_id}}
-    result = graph.invoke(_init_state(run_id, now), config)
+    result = graph.invoke(_init_state(run_id, now, outreach_only=outreach_only), config)
     return result, config
 
 
@@ -643,6 +645,73 @@ def test_discovered_application_with_contact_drives_a_draft_outreach_action() ->
 
     payload = result["__interrupt__"][0].value
     assert any(entry["company"] == "Acme Robotics" for entry in payload)
+
+    draft_actions = [a for a in result["planned_actions"] if a.kind.needs_draft]
+    graph.invoke(Command(resume={a.id: {"verdict": "defer"} for a in draft_actions}), config)
+
+
+def test_outreach_only_skips_ingest_triage_and_reconcile() -> None:
+    deps, repo, mail = _build()
+    repo.upsert(
+        Application(
+            key="co:acme-robotics",
+            company="Acme Robotics",
+            role="Backend Engineer",
+            stage=Stage.DISCOVERED,
+            source="job-search",
+            first_seen_at=NOW - timedelta(days=1),
+            last_contact_address="hr@acme.com",
+        )
+    )
+    graph = _graph(deps)
+
+    result, config = _run_to_interrupt(graph, "run-1", outreach_only=True)
+
+    # The fixture mailbox has real messages ingest/triage would normally process -
+    # outreach mode must never touch them.
+    assert result["raw_messages"] == []
+    assert result["triaged"] == []
+    assert result["applications_touched"] == []
+
+    draft_actions = [a for a in result["planned_actions"] if a.kind.needs_draft]
+    graph.invoke(Command(resume={a.id: {"verdict": "defer"} for a in draft_actions}), config)
+
+
+def test_outreach_only_drafts_cold_outreach_but_ignores_other_open_loops() -> None:
+    deps, repo, mail = _build()
+    repo.upsert(
+        Application(
+            key="co:acme-robotics",
+            company="Acme Robotics",
+            role="Backend Engineer",
+            stage=Stage.DISCOVERED,
+            source="job-search",
+            first_seen_at=NOW - timedelta(days=1),
+            last_contact_address="hr@acme.com",
+        )
+    )
+    # An application a normal run would flag as owed-by-me (a reply is waiting on
+    # the candidate) - outreach mode must not surface or act on this.
+    repo.upsert(
+        Application(
+            key="co:owed-co",
+            company="Owed Co",
+            stage=Stage.SCREEN,
+            source="email",
+            first_seen_at=NOW - timedelta(days=5),
+            last_inbound_at=NOW - timedelta(days=5),
+            awaiting_my_reply=True,
+            last_contact_address="recruiter@owedco.com",
+            last_inbound_message_id="m-owed-1",
+        )
+    )
+    graph = _graph(deps)
+
+    result, config = _run_to_interrupt(graph, "run-1", outreach_only=True)
+
+    kinds = {a.application_key: a.kind for a in result["planned_actions"]}
+    assert kinds.get("co:acme-robotics") is ActionKind.DRAFT_OUTREACH
+    assert "co:owed-co" not in kinds
 
     draft_actions = [a for a in result["planned_actions"] if a.kind.needs_draft]
     graph.invoke(Command(resume={a.id: {"verdict": "defer"} for a in draft_actions}), config)
