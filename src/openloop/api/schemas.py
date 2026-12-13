@@ -42,3 +42,42 @@ class RunResult(BaseModel):
 class JobSearchEntryUpdate(BaseModel):
     contact_email: str | None = None
     status: str | None = None
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class AuthStatus(BaseModel):
+    auth_required: bool
+    authenticated: bool
+
+
+class SettingsResponse(BaseModel):
+    candidate_name: str
+    candidate_email: str
+    candidate_pitch: str
+    llm_provider: str
+    mail_provider: str
+    jobs_provider: str
+    sheets_provider: str
+    embedding_provider: str
+    target_roles: tuple[str, ...]
+    target_locations: tuple[str, ...]
+    target_companies: tuple[str, ...]
+    avoid_companies: tuple[str, ...]
+    anthropic_api_key_set: bool
+    firecrawl_api_key_set: bool
+
+
+class SettingsUpdate(BaseModel):
+    candidate_name: str | None = None
+    candidate_email: str | None = None
+    candidate_pitch: str | None = None
+    anthropic_api_key: str | None = None
+    firecrawl_api_key: str | None = None
+
+
+class ProfileText(BaseModel):
+    text: str

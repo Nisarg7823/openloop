@@ -17,19 +17,52 @@ JOB_POSTINGS_PATH = Path(__file__).parent.parent / "fixtures" / "job_postings.js
 NOW = datetime(2026, 12, 2, 9, 0, tzinfo=UTC)
 
 
+@pytest.fixture(autouse=True)
+def _isolated_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Settings/auth endpoints write to a plain relative Path(".env") - same
+    # convention `openloop init` already uses. Never let that resolve against the
+    # real repo root during tests.
+    monkeypatch.chdir(tmp_path)
+
+
 @pytest.fixture
 def client(tmp_path: Path) -> TestClient:
+    profile_path = tmp_path / "candidate-profile.md"
+    profile_path.write_text("I build backend systems.\n")
     settings = Settings(
         _env_file=None,
         database_url=f"sqlite:///{tmp_path / 'openloop.db'}",
         checkpoint_path=tmp_path / "checkpoints.sqlite",
         mail={"fixture_path": FIXTURE_PATH},
-        job_search={"sheets_provider": "database", "fixture_postings_path": JOB_POSTINGS_PATH},
+        job_search={
+            "sheets_provider": "database",
+            "fixture_postings_path": JOB_POSTINGS_PATH,
+            "profile_path": profile_path,
+        },
     )
     deps = build_deps(settings)
     app.dependency_overrides[get_deps] = lambda: deps
     client = TestClient(app)
     client.deps = deps  # type: ignore[attr-defined]
+    client.env_path = tmp_path / ".env"  # type: ignore[attr-defined]
+    yield client
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def auth_client(tmp_path: Path) -> TestClient:
+    env_path = tmp_path / ".env"
+    settings = Settings(
+        _env_file=None,
+        database_url=f"sqlite:///{tmp_path / 'openloop.db'}",
+        mail={"fixture_path": FIXTURE_PATH},
+        auth={"username": "nisarg", "password": "secret", "secret_key": "test-secret"},
+    )
+    deps = build_deps(settings)
+    app.dependency_overrides[get_deps] = lambda: deps
+    client = TestClient(app)
+    client.deps = deps  # type: ignore[attr-defined]
+    client.env_path = env_path  # type: ignore[attr-defined]
     yield client
     app.dependency_overrides.clear()
 
@@ -124,6 +157,7 @@ def test_patch_job_search_entry_refuses_when_not_using_the_database_provider(
 def test_discover_endpoint_fails_cleanly_with_no_profile_file(
     client: TestClient, tmp_path: Path
 ) -> None:
+    client.deps.settings.job_search.profile_path = tmp_path / "missing-profile.md"  # type: ignore[attr-defined]
     response = client.post("/discover")
     assert response.status_code == 400
 
@@ -234,3 +268,112 @@ def test_outreach_mode_skips_mail_and_only_drafts_cold_outreach(client: TestClie
     body = response.json()
     assert body["status"] == "paused"
     assert any(d["company"] == "Acme Robotics" for d in body["drafts"])
+
+
+# ------------------------------------------------------------------------- auth
+
+
+def test_protected_route_is_open_when_no_password_is_configured(client: TestClient) -> None:
+    assert client.get("/applications").status_code == 200
+
+
+def test_protected_route_401s_without_a_session_when_a_password_is_configured(
+    auth_client: TestClient,
+) -> None:
+    assert auth_client.get("/applications").status_code == 401
+
+
+def test_login_with_correct_credentials_grants_access(auth_client: TestClient) -> None:
+    login = auth_client.post("/auth/login", json={"username": "nisarg", "password": "secret"})
+    assert login.status_code == 200
+
+    response = auth_client.get("/applications")
+    assert response.status_code == 200
+
+
+def test_login_with_wrong_password_401s(auth_client: TestClient) -> None:
+    login = auth_client.post("/auth/login", json={"username": "nisarg", "password": "wrong"})
+    assert login.status_code == 401
+    assert auth_client.get("/applications").status_code == 401
+
+
+def test_logout_revokes_access(auth_client: TestClient) -> None:
+    auth_client.post("/auth/login", json={"username": "nisarg", "password": "secret"})
+    assert auth_client.get("/applications").status_code == 200
+
+    auth_client.post("/auth/logout")
+    assert auth_client.get("/applications").status_code == 401
+
+
+def test_auth_me_reports_whether_login_is_required_and_whether_logged_in(
+    auth_client: TestClient,
+) -> None:
+    before = auth_client.get("/auth/me").json()
+    assert before == {"auth_required": True, "authenticated": False}
+
+    auth_client.post("/auth/login", json={"username": "nisarg", "password": "secret"})
+    after = auth_client.get("/auth/me").json()
+    assert after == {"auth_required": True, "authenticated": True}
+
+
+def test_auth_me_with_no_password_configured(client: TestClient) -> None:
+    assert client.get("/auth/me").json() == {"auth_required": False, "authenticated": True}
+
+
+# ---------------------------------------------------------------------- settings
+
+
+def test_get_settings_reports_candidate_fields_and_key_presence(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
+    response = client.get("/settings")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["candidate_name"] == "Your Name"
+    assert body["anthropic_api_key_set"] is False
+    assert body["firecrawl_api_key_set"] is False
+
+
+def test_patch_settings_updates_candidate_pitch_and_persists_to_env_file(
+    client: TestClient,
+) -> None:
+    response = client.patch("/settings", json={"candidate_pitch": "I build backend systems."})
+    assert response.status_code == 200
+
+    env_text = client.env_path.read_text()  # type: ignore[attr-defined]
+    assert "OPENLOOP_CANDIDATE_PITCH" in env_text
+
+    assert client.get("/settings").json()["candidate_pitch"] == "I build backend systems."
+
+
+def test_patch_settings_sets_the_anthropic_key_and_takes_effect_immediately(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    response = client.patch("/settings", json={"anthropic_api_key": "sk-ant-test"})
+    assert response.status_code == 200
+    assert client.get("/settings").json()["anthropic_api_key_set"] is True
+    import os
+
+    assert os.environ["ANTHROPIC_API_KEY"] == "sk-ant-test"
+
+
+def test_get_profile_returns_the_profile_markdown(client: TestClient) -> None:
+    response = client.get("/settings/profile")
+    assert response.status_code == 200
+    assert response.json()["text"] == "I build backend systems.\n"
+
+
+def test_put_profile_writes_the_profile_file(client: TestClient) -> None:
+    response = client.put("/settings/profile", json={"text": "Updated profile text.\n"})
+    assert response.status_code == 200
+    assert client.get("/settings/profile").json()["text"] == "Updated profile text.\n"
+
+
+def test_settings_routes_require_auth_when_a_password_is_configured(
+    auth_client: TestClient,
+) -> None:
+    assert auth_client.get("/settings").status_code == 401
+    assert auth_client.get("/settings/profile").status_code == 401

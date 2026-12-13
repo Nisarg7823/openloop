@@ -31,3 +31,14 @@ A React (Vite + TypeScript + Tailwind) frontend for the OpenLoop API
   edit/reject/defer any drafts the run produces, right in the browser.
 - **Log & Brief** (`/log`) - the latest finished run's brief, and the
   full audit log.
+- **Settings** (`/settings`) - candidate name/email/pitch, Anthropic/Firecrawl
+  API keys, and the candidate profile markdown, all editable here instead of
+  by hand-editing `.env`.
+
+## Login
+
+No login is required by default - fine for your own machine. Set
+`OPENLOOP_AUTH__USERNAME` and `OPENLOOP_AUTH__PASSWORD` in the backend's `.env`
+the moment the dashboard is reachable from anywhere else (a shared network, a
+public URL). The dashboard shows a login screen automatically once those are
+set, and a session cookie keeps you signed in for 30 days.
