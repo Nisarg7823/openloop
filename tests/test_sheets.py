@@ -5,9 +5,12 @@ from pathlib import Path
 
 import pytest
 
+from openloop.config import Settings
 from openloop.domain.enums import Fit
 from openloop.domain.models import JobSearchRow
+from openloop.providers.sheets import build_sheets_provider
 from openloop.providers.sheets.base import SheetsProvider
+from openloop.providers.sheets.database import DatabaseSheetsProvider
 from openloop.providers.sheets.fixture import InMemorySheetsProvider
 from openloop.providers.sheets.google import GoogleSheetsProvider
 
@@ -81,6 +84,73 @@ def test_both_sheets_adapters_satisfy_protocol() -> None:
         ),
         SheetsProvider,
     )
+
+
+# ------------------------------------------------------------- database provider
+
+
+@pytest.fixture
+def database_provider() -> DatabaseSheetsProvider:
+    return DatabaseSheetsProvider("sqlite:///:memory:")
+
+
+def test_database_sheets_provider_satisfies_protocol(
+    database_provider: DatabaseSheetsProvider,
+) -> None:
+    assert isinstance(database_provider, SheetsProvider)
+
+
+def test_database_provider_append_then_list_round_trips(
+    database_provider: DatabaseSheetsProvider,
+) -> None:
+    row = JobSearchRow(
+        company="Acme",
+        fit=Fit.GOOD,
+        why_it_fits="x",
+        source="web",
+        link="https://x",
+        date_added=NOW,
+    )
+    database_provider.append_row(row)
+    assert database_provider.list_rows() == [row]
+
+
+def test_database_provider_update_status_changes_only_the_matching_row(
+    database_provider: DatabaseSheetsProvider,
+) -> None:
+    row_a = JobSearchRow(
+        company="Acme",
+        fit=Fit.GOOD,
+        why_it_fits="x",
+        source="web",
+        link="https://a",
+        date_added=NOW,
+    )
+    row_b = JobSearchRow(
+        company="Beta",
+        fit=Fit.STRONG,
+        why_it_fits="y",
+        source="web",
+        link="https://b",
+        date_added=NOW,
+    )
+    database_provider.append_row(row_a)
+    database_provider.append_row(row_b)
+
+    database_provider.update_status(link="https://a", status="sent")
+
+    rows = {r.link: r.status for r in database_provider.list_rows()}
+    assert rows["https://a"] == "sent"
+    assert rows["https://b"] == "new"
+
+
+def test_build_sheets_provider_database_option(tmp_path: Path) -> None:
+    settings = Settings(
+        _env_file=None,
+        database_url=f"sqlite:///{tmp_path / 'openloop.db'}",
+        job_search={"sheets_provider": "database"},
+    )
+    assert isinstance(build_sheets_provider(settings), DatabaseSheetsProvider)
 
 
 def test_google_sheets_provider_requests_only_the_sheets_scope_by_default(

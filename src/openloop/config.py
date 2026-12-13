@@ -98,7 +98,7 @@ class JobSearchSettings(BaseModel):
     """
 
     jobs_provider: Literal["fixture", "firecrawl"] = "fixture"
-    sheets_provider: Literal["fixture", "google"] = "fixture"
+    sheets_provider: Literal["fixture", "google", "database"] = "fixture"
     fixture_postings_path: Path = Path("fixtures/job_postings.json")
     profile_path: Path = Path("candidate-profile.md")
     spreadsheet_id: str = ""
