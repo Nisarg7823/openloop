@@ -120,6 +120,19 @@ class JobSearchSettings(BaseModel):
     retrieval_top_k: int = Field(default=4, ge=1)
 
 
+class AuthSettings(BaseModel):
+    """Login for the dashboard. An empty password means no login is required -
+    the safe default for a tool that only ever runs on your own machine. Set a
+    password the moment the dashboard is reachable from anywhere else.
+    """
+
+    username: str = ""
+    password: str = ""
+    # Signs session cookies. Generated once on first login and written back to
+    # .env (see api/app.py) so sessions survive a restart - never set this by hand.
+    secret_key: str = ""
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="OPENLOOP_",
@@ -143,6 +156,7 @@ class Settings(BaseSettings):
     llm: LLMSettings = Field(default_factory=LLMSettings)
     mail: MailSettings = Field(default_factory=MailSettings)
     job_search: JobSearchSettings = Field(default_factory=JobSearchSettings)
+    auth: AuthSettings = Field(default_factory=AuthSettings)
 
 
 _settings: Settings | None = None

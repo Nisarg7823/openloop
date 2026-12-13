@@ -132,6 +132,36 @@ export interface ReviewDecisionInput {
   comment?: string
 }
 
+export interface AuthStatus {
+  auth_required: boolean
+  authenticated: boolean
+}
+
+export interface Settings {
+  candidate_name: string
+  candidate_email: string
+  candidate_pitch: string
+  llm_provider: string
+  mail_provider: string
+  jobs_provider: string
+  sheets_provider: string
+  embedding_provider: string
+  target_roles: string[]
+  target_locations: string[]
+  target_companies: string[]
+  avoid_companies: string[]
+  anthropic_api_key_set: boolean
+  firecrawl_api_key_set: boolean
+}
+
+export interface SettingsUpdate {
+  candidate_name?: string
+  candidate_email?: string
+  candidate_pitch?: string
+  anthropic_api_key?: string
+  firecrawl_api_key?: string
+}
+
 class ApiError extends Error {
   status: number
 
@@ -175,6 +205,19 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ decisions }),
     }),
+  authStatus: () => request<AuthStatus>('/auth/me'),
+  login: (username: string, password: string) =>
+    request<{ status: string }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
+  logout: () => request<{ status: string }>('/auth/logout', { method: 'POST' }),
+  getSettings: () => request<Settings>('/settings'),
+  updateSettings: (update: SettingsUpdate) =>
+    request<Settings>('/settings', { method: 'PATCH', body: JSON.stringify(update) }),
+  getProfile: () => request<{ text: string }>('/settings/profile'),
+  putProfile: (text: string) =>
+    request<{ text: string }>('/settings/profile', { method: 'PUT', body: JSON.stringify({ text }) }),
 }
 
 export { ApiError }
