@@ -128,6 +128,28 @@ def test_discover_endpoint_fails_cleanly_with_no_profile_file(
     assert response.status_code == 400
 
 
+def test_discover_endpoint_returns_a_clean_error_when_a_provider_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
+    profile_path = tmp_path / "candidate-profile.md"
+    profile_path.write_text("I build backend systems.\n")
+    settings = Settings(
+        _env_file=None,
+        database_url=f"sqlite:///{tmp_path / 'openloop.db'}",
+        mail={"fixture_path": FIXTURE_PATH},
+        job_search={"jobs_provider": "firecrawl", "profile_path": profile_path},
+    )
+    app.dependency_overrides[get_deps] = lambda: build_deps(settings)
+    try:
+        client = TestClient(app)
+        response = client.post("/discover")
+        assert response.status_code == 502
+        assert "FIRECRAWL_API_KEY" in response.json()["detail"]
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_discover_endpoint_reports_a_summary_with_fixture_providers(
     tmp_path: Path,
 ) -> None:

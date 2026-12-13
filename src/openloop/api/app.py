@@ -29,8 +29,11 @@ from openloop.graph.checkpointer import sqlite_checkpointer
 from openloop.graph.state import Deps, init_state
 from openloop.overview import ApplicationOverview, applications_overview
 from openloop.providers.jobs import build_jobs_provider
+from openloop.providers.jobs.base import JobSearchError
 from openloop.providers.llm import build_llm_client
+from openloop.providers.llm.base import LLMError
 from openloop.providers.sheets import build_sheets_provider
+from openloop.providers.sheets.base import SheetsError
 
 app = FastAPI(title="OpenLoop API")
 
@@ -108,13 +111,18 @@ def discover(deps: Deps = Depends(get_deps)) -> DiscoverSummary:
     if not profile_path.is_file():
         raise HTTPException(400, f"no candidate profile at {profile_path}")
 
-    discover_deps = DiscoverDeps(
-        jobs=build_jobs_provider(settings),
-        sheets=build_sheets_provider(settings),
-        llm=build_llm_client(settings),
-        settings=settings,
-    )
-    return run_discover(discover_deps, profile_path.read_text(), datetime.now(UTC))
+    try:
+        discover_deps = DiscoverDeps(
+            jobs=build_jobs_provider(settings),
+            sheets=build_sheets_provider(settings),
+            llm=build_llm_client(settings),
+            settings=settings,
+        )
+        return run_discover(discover_deps, profile_path.read_text(), datetime.now(UTC))
+    except (JobSearchError, SheetsError, LLMError) as exc:
+        # A provider failure (missing key, rate limit, auth) is the provider's
+        # fault, not the request's - 502, with the real reason, not a bare 500.
+        raise HTTPException(502, str(exc)) from exc
 
 
 @app.post("/runs", response_model=RunResult)
