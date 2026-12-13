@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from openloop.domain.enums import ActionKind, Category, Disposition, Stage, Verdict
-from openloop.domain.models import Application
+from openloop.domain.enums import ActionKind, Category, Disposition, Fit, Stage, Verdict
+from openloop.domain.models import Application, JobSearchRow
 from openloop.store.repository import TrackerRepository
 
 NOW = datetime(2026, 12, 2, 9, 0, tzinfo=UTC)
@@ -178,3 +178,54 @@ def test_file_backed_database_persists_across_instances(tmp_path: Path) -> None:
     assert loaded is not None and loaded.last_inbound_at is not None
     assert loaded.last_inbound_at.tzinfo is not None
     assert reopened.unseen_ids(["m-1"]) == set()
+
+
+# ------------------------------------------------------------ job search entries
+
+
+def _entry(link: str = "https://x/1", **overrides: object) -> JobSearchRow:
+    fields: dict[str, object] = {
+        "company": "Acme",
+        "fit": Fit.STRONG,
+        "why_it_fits": "matches",
+        "source": "web",
+        "link": link,
+        "date_added": NOW,
+    }
+    fields.update(overrides)
+    return JobSearchRow.model_validate(fields)
+
+
+def test_upsert_job_search_entry_then_list_round_trips(repo: TrackerRepository) -> None:
+    repo.upsert_job_search_entry(_entry())
+    assert repo.list_job_search_entries() == [_entry()]
+
+
+def test_upsert_job_search_entry_updates_in_place_by_link(repo: TrackerRepository) -> None:
+    repo.upsert_job_search_entry(_entry(status="new"))
+    repo.upsert_job_search_entry(_entry(status="sent"))
+
+    entries = repo.list_job_search_entries()
+    assert len(entries) == 1
+    assert entries[0].status == "sent"
+
+
+def test_update_job_search_status_changes_only_the_matching_row(
+    repo: TrackerRepository,
+) -> None:
+    repo.upsert_job_search_entry(_entry(link="https://x/a"))
+    repo.upsert_job_search_entry(_entry(link="https://x/b"))
+
+    repo.update_job_search_status("https://x/a", "sent")
+
+    by_link = {e.link: e.status for e in repo.list_job_search_entries()}
+    assert by_link["https://x/a"] == "sent"
+    assert by_link["https://x/b"] == "new"
+
+
+def test_update_job_search_status_is_a_noop_when_no_row_matches(
+    repo: TrackerRepository,
+) -> None:
+    repo.upsert_job_search_entry(_entry())
+    repo.update_job_search_status("https://missing", "sent")
+    assert repo.list_job_search_entries() == [_entry()]

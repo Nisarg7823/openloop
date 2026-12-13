@@ -74,6 +74,26 @@ class ActionLogRow(Base):
     detail: Mapped[str] = mapped_column(Text, default="")
 
 
+class JobSearchEntryRow(Base):
+    """One Job Search Tracker row, when the dashboard's database is the sheet
+    replacement (``job_search.sheets_provider = "database"``) instead of a real
+    Google Sheet. Keyed by link, same as the sheet providers dedupe by link.
+    """
+
+    __tablename__ = "job_search_entries"
+
+    link: Mapped[str] = mapped_column(String(500), primary_key=True)
+    company: Mapped[str] = mapped_column(String(200))
+    role: Mapped[str | None] = mapped_column(String(200))
+    location: Mapped[str | None] = mapped_column(String(200))
+    fit: Mapped[str] = mapped_column(String(16))
+    why_it_fits: Mapped[str] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(32))
+    date_added: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    contact_email: Mapped[str | None] = mapped_column(String(320))
+    status: Mapped[str] = mapped_column(String(32), default="new")
+
+
 class RunRow(Base):
     __tablename__ = "runs"
 

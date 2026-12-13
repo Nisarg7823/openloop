@@ -14,11 +14,12 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from openloop.domain.enums import ActionKind, Category, Disposition, Stage, Verdict
-from openloop.domain.models import Application, Base
+from openloop.domain.enums import ActionKind, Category, Disposition, Fit, Stage, Verdict
+from openloop.domain.models import Application, Base, JobSearchRow
 from openloop.store.db import (
     ActionLogRow,
     ApplicationRow,
+    JobSearchEntryRow,
     RunRow,
     SeenMessageRow,
     init_db,
@@ -305,3 +306,47 @@ class TrackerRepository:
         row.last_contact_address = app.last_contact_address
         row.last_inbound_message_id = app.last_inbound_message_id
         row.notes = list(app.notes)
+
+    # --------------------------------------------------------- job search entries
+
+    def list_job_search_entries(self) -> list[JobSearchRow]:
+        with self._session() as session:
+            rows = session.scalars(select(JobSearchEntryRow)).all()
+            return [self._to_entry(row) for row in rows]
+
+    def upsert_job_search_entry(self, entry: JobSearchRow) -> None:
+        with self._session() as session:
+            row = session.get(JobSearchEntryRow, entry.link)
+            if row is None:
+                row = JobSearchEntryRow(link=entry.link)
+                session.add(row)
+            row.company = entry.company
+            row.role = entry.role
+            row.location = entry.location
+            row.fit = entry.fit.value
+            row.why_it_fits = entry.why_it_fits
+            row.source = entry.source
+            row.date_added = entry.date_added
+            row.contact_email = entry.contact_email
+            row.status = entry.status
+
+    def update_job_search_status(self, link: str, status: str) -> None:
+        with self._session() as session:
+            row = session.get(JobSearchEntryRow, link)
+            if row is not None:
+                row.status = status
+
+    @staticmethod
+    def _to_entry(row: JobSearchEntryRow) -> JobSearchRow:
+        return JobSearchRow(
+            company=row.company,
+            role=row.role,
+            location=row.location,
+            fit=Fit(row.fit),
+            why_it_fits=row.why_it_fits,
+            source=row.source,
+            link=row.link,
+            date_added=_aware_required(row.date_added),
+            contact_email=row.contact_email,
+            status=row.status,
+        )

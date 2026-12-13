@@ -23,4 +23,8 @@ def build_sheets_provider(settings: Settings) -> SheetsProvider:
             settings.job_search.sheet_tab_name,
             extra_scopes=extra_scopes,
         )
+    if settings.job_search.sheets_provider == "database":
+        from openloop.providers.sheets.database import DatabaseSheetsProvider
+
+        return DatabaseSheetsProvider(settings.database_url)
     raise SheetsError(f"unknown sheets provider: {settings.job_search.sheets_provider!r}")
