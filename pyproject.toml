@@ -34,11 +34,16 @@ postgres = [
     "langgraph-checkpoint-postgres==3.2.1",
     "psycopg[binary]>=3.2",
 ]
+api = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+]
 dev = [
     "pytest>=8.3",
     "pytest-cov>=6.0",
     "ruff>=0.8",
     "mypy>=1.13",
+    "httpx>=0.27",
 ]
 
 [project.scripts]
@@ -62,6 +67,11 @@ exclude = ["*.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+# FastAPI's dependency injection requires Depends(...) as an argument default -
+# that's the framework's idiomatic pattern, not the mutable-default bug B008 flags.
+"src/openloop/api/*.py" = ["B008"]
 
 [tool.mypy]
 python_version = "3.11"
