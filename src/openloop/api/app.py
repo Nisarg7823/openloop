@@ -28,6 +28,8 @@ from openloop.graph.builder import build_graph
 from openloop.graph.checkpointer import sqlite_checkpointer
 from openloop.graph.state import Deps, init_state
 from openloop.overview import ApplicationOverview, applications_overview
+from openloop.providers.embeddings import build_embedder
+from openloop.providers.embeddings.base import EmbeddingError
 from openloop.providers.jobs import build_jobs_provider
 from openloop.providers.jobs.base import JobSearchError
 from openloop.providers.llm import build_llm_client
@@ -117,9 +119,10 @@ def discover(deps: Deps = Depends(get_deps)) -> DiscoverSummary:
             sheets=build_sheets_provider(settings),
             llm=build_llm_client(settings),
             settings=settings,
+            embedder=build_embedder(settings),
         )
         return run_discover(discover_deps, profile_path.read_text(), datetime.now(UTC))
-    except (JobSearchError, SheetsError, LLMError) as exc:
+    except (JobSearchError, SheetsError, LLMError, EmbeddingError) as exc:
         # A provider failure (missing key, rate limit, auth) is the provider's
         # fault, not the request's - 502, with the real reason, not a bare 500.
         raise HTTPException(502, str(exc)) from exc

@@ -11,9 +11,11 @@ from datetime import datetime
 
 from openloop.config import Settings
 from openloop.domain.models import Base, JobSearchCriteria, JobSearchRow
+from openloop.providers.embeddings.base import Embedder
 from openloop.providers.jobs.base import JobsProvider
 from openloop.providers.llm.base import LLMClient
 from openloop.providers.sheets.base import SheetsProvider
+from openloop.rag import build_profile_index, retrieve_context
 
 
 @dataclass(frozen=True)
@@ -22,6 +24,7 @@ class DiscoverDeps:
     sheets: SheetsProvider
     llm: LLMClient
     settings: Settings
+    embedder: Embedder
 
 
 class DiscoverSummary(Base):
@@ -51,8 +54,15 @@ def run_discover(deps: DiscoverDeps, profile: str, now: datetime) -> DiscoverSum
     to_add = new_postings[: job_search.max_new_rows_per_run]
     skipped_cap = len(new_postings) - len(to_add)
 
+    profile_index = build_profile_index(deps.embedder, profile, job_search.profile_chunk_chars)
+
     for posting in to_add:
-        fit_result = deps.llm.judge_fit(posting, profile, criteria)
+        query = f"{posting.role} at {posting.company}. {posting.description}"
+        context = (
+            retrieve_context(profile_index, deps.embedder, query, job_search.retrieval_top_k)
+            or profile
+        )
+        fit_result = deps.llm.judge_fit(posting, context, criteria)
         deps.sheets.append_row(
             JobSearchRow(
                 company=posting.company,

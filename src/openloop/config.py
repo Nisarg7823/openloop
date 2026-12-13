@@ -112,6 +112,12 @@ class JobSearchSettings(BaseModel):
     # Firecrawl calls cost money per search and scrape; unbounded isn't the right
     # default any more than GuardrailSettings.max_outbound_per_run was.
     max_new_rows_per_run: int = Field(default=20, ge=0)
+    # RAG over the candidate profile for judge_fit: stub is free/offline/deterministic
+    # (what every test runs against). sentence-transformers needs the 'rag' extra -
+    # it runs locally, no API key, unlike every other real provider here.
+    embedding_provider: Literal["stub", "sentence-transformers"] = "stub"
+    profile_chunk_chars: int = Field(default=500, ge=100)
+    retrieval_top_k: int = Field(default=4, ge=1)
 
 
 class Settings(BaseSettings):
