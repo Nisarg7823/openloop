@@ -30,6 +30,7 @@ from openloop.graph.builder import build_graph
 from openloop.graph.checkpointer import sqlite_checkpointer
 from openloop.graph.state import init_state
 from openloop.overview import applications_overview
+from openloop.providers.embeddings import build_embedder
 from openloop.providers.jobs import build_jobs_provider
 from openloop.providers.llm import build_llm_client
 from openloop.providers.sheets import build_sheets_provider
@@ -262,6 +263,7 @@ def discover() -> None:
         sheets=build_sheets_provider(settings),
         llm=build_llm_client(settings),
         settings=settings,
+        embedder=build_embedder(settings),
     )
     summary = run_discover(deps, profile_path.read_text(), datetime.now(UTC))
     console.print(

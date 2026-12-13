@@ -38,6 +38,9 @@ api = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.32",
 ]
+rag = [
+    "sentence-transformers>=3.0",
+]
 dev = [
     "pytest>=8.3",
     "pytest-cov>=6.0",
@@ -96,4 +99,10 @@ disallow_untyped_calls = false
 # The firecrawl extra is optional and ships no type stubs. Imports are deferred into
 # FirecrawlJobsProvider's methods, so this never affects code that doesn't use it.
 module = ["firecrawl.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# The rag extra is optional and ships no type stubs. Imports are deferred into
+# SentenceTransformerEmbedder's methods, so this never affects code that doesn't use it.
+module = ["sentence_transformers.*"]
 ignore_missing_imports = true

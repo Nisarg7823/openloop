@@ -8,6 +8,7 @@ from openloop.config import Settings
 from openloop.discover import DiscoverDeps, run_discover
 from openloop.domain.enums import Fit
 from openloop.domain.models import JobSearchRow
+from openloop.providers.embeddings.stub import StubEmbedder
 from openloop.providers.jobs.fixture import FixtureJobsProvider
 from openloop.providers.llm.stub import StubLLM
 from openloop.providers.sheets.fixture import InMemorySheetsProvider
@@ -22,6 +23,7 @@ def _deps(settings: Settings | None = None) -> DiscoverDeps:
         sheets=InMemorySheetsProvider(),
         llm=StubLLM(),
         settings=settings or Settings(_env_file=None),
+        embedder=StubEmbedder(),
     )
 
 
@@ -61,7 +63,7 @@ def test_discover_caps_at_max_new_rows_per_run() -> None:
 
 def test_discover_never_touches_the_database() -> None:
     fields = {f.name for f in dataclasses.fields(DiscoverDeps)}
-    assert fields == {"jobs", "sheets", "llm", "settings"}
+    assert fields == {"jobs", "sheets", "llm", "settings", "embedder"}
 
 
 def test_discover_appends_rows_with_judged_fit() -> None:
@@ -79,3 +81,38 @@ def test_discover_appends_rows_with_judged_fit() -> None:
     assert rows["Acme Robotics"].status == "new"
     assert rows["Acme Robotics"].contact_email is None
     assert rows["Acme Robotics"].date_added == NOW
+
+
+def test_discover_passes_retrieved_context_to_judge_fit_not_the_raw_profile() -> None:
+    from openloop.domain.models import FitResult, JobPosting
+
+    class _CapturingLLM(StubLLM):
+        def __init__(self) -> None:
+            self.profiles_seen: list[str] = []
+
+        def judge_fit(self, posting: JobPosting, profile: str, criteria: object) -> FitResult:  # type: ignore[override]
+            self.profiles_seen.append(profile)
+            return FitResult(fit=Fit.CHECK, reason="captured")
+
+    profile = (
+        "# Candidate Profile\n\n"
+        "## Backend experience\n"
+        "Three years building backend systems in Python and MySQL.\n\n"
+        "## Hobbies\n"
+        "Rock climbing and pottery on weekends, unrelated to any job criteria.\n"
+    )
+    llm = _CapturingLLM()
+    deps = DiscoverDeps(
+        jobs=FixtureJobsProvider(FIXTURE_PATH),
+        sheets=InMemorySheetsProvider(),
+        llm=llm,
+        settings=Settings(_env_file=None),
+        embedder=StubEmbedder(),
+    )
+
+    run_discover(deps, profile=profile, now=NOW)
+
+    assert llm.profiles_seen
+    for seen in llm.profiles_seen:
+        assert seen != profile  # retrieved context, not the raw whole-profile text
+        assert len(seen) < len(profile)
