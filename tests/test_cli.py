@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from openloop.cli import _build_deps, app
+from openloop.bootstrap import build_deps
+from openloop.cli import app
 from openloop.config import Settings
 from openloop.providers.sheets.fixture import InMemorySheetsProvider
 
@@ -202,5 +203,5 @@ def test_build_deps_wires_a_sheets_provider(tmp_path: Path) -> None:
         database_url=f"sqlite:///{tmp_path / 'openloop.db'}",
         mail={"fixture_path": FIXTURE_PATH},
     )
-    deps = _build_deps(settings)
+    deps = build_deps(settings)
     assert isinstance(deps.sheets, InMemorySheetsProvider)

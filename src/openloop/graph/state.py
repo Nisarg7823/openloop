@@ -66,6 +66,30 @@ class Deps:
     sheets: SheetsProvider | None = None
 
 
+def init_state(run_id: str, now: datetime, *, outreach_only: bool = False) -> GraphState:
+    """The empty state a fresh run starts from. Shared by the CLI and the API so
+    neither hand-builds the TypedDict (and risks drifting out of sync with it).
+    """
+    return {
+        "run_id": run_id,
+        "now": now,
+        "since": now,
+        "outreach_only": outreach_only,
+        "raw_messages": [],
+        "triaged": [],
+        "applications_touched": [],
+        "new_applications": [],
+        "stage_changes": [],
+        "open_loops": [],
+        "planned_actions": [],
+        "drafts": [],
+        "decisions": {},
+        "executed": [],
+        "brief": None,
+        "errors": [],
+    }
+
+
 class GraphNode(Protocol):
     """A node's callable shape, as a Protocol rather than a ``Callable[...]`` alias.
 

@@ -229,3 +229,16 @@ def test_update_job_search_status_is_a_noop_when_no_row_matches(
     repo.upsert_job_search_entry(_entry())
     repo.update_job_search_status("https://missing", "sent")
     assert repo.list_job_search_entries() == [_entry()]
+
+
+def test_update_job_search_contact_changes_only_the_matching_row(
+    repo: TrackerRepository,
+) -> None:
+    repo.upsert_job_search_entry(_entry(link="https://x/a"))
+    repo.upsert_job_search_entry(_entry(link="https://x/b"))
+
+    repo.update_job_search_contact("https://x/a", "hr@acme.com")
+
+    by_link = {e.link: e.contact_email for e in repo.list_job_search_entries()}
+    assert by_link["https://x/a"] == "hr@acme.com"
+    assert by_link["https://x/b"] is None

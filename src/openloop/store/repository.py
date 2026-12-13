@@ -336,6 +336,12 @@ class TrackerRepository:
             if row is not None:
                 row.status = status
 
+    def update_job_search_contact(self, link: str, contact_email: str) -> None:
+        with self._session() as session:
+            row = session.get(JobSearchEntryRow, link)
+            if row is not None:
+                row.contact_email = contact_email
+
     @staticmethod
     def _to_entry(row: JobSearchEntryRow) -> JobSearchRow:
         return JobSearchRow(
